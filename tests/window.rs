@@ -677,3 +677,68 @@ fn sets_folder_auth_and_every_kind_of_body() {
     t.window.set_size([900.0, 700.0].into());
     t.shot("narrow");
 }
+
+/// Plays the proxy for every made-up address in the pictures.
+fn demo(stream: &mut (impl Read + Write)) {
+    let Some(request) = read_request(stream) else { return };
+    let order =
+        |id: u32, customer: &str, status: &str, total: f64| json!({ "id": id, "customer": customer, "status": status, "total": total });
+    let (wait, status, body) = match (request.method.as_str(), request.target.rsplit('/').next().unwrap()) {
+        ("POST", _) => (84, "201 Created", order(1043, "Blue Fern Cafe", "open", 64.5)),
+        (_, "1999") => (31, "404 Not Found", json!({ "error": "There is no order 1999." })),
+        (_, "customers") => (46, "200 OK", json!([{ "id": 7, "name": "Blue Fern Cafe" }])),
+        _ => {
+            let orders = [order(1042, "Blue Fern Cafe", "open", 128.4), order(1041, "Harbour Books", "open", 37.95)];
+            (52, "200 OK", json!({ "orders": orders, "page": 1, "more": false }))
+        }
+    };
+    thread::sleep(Duration::from_millis(wait));
+    let _ = stream.write_all(&reply(status, &[("Content-Type", "application/json")], body.to_string().as_bytes()));
+}
+
+#[test]
+#[ignore = "takes the pictures for the README"]
+fn takes_the_readme_pictures() {
+    let mut t = TriCurlAtops::start();
+    let proxy = listen(|mut stream| demo(&mut stream));
+    fs::write(t.data("settings.json"), json!({ "theme": "light", "proxy": format!("http://{proxy}") }).to_string()).unwrap();
+    let requests = [
+        (
+            "orders/list",
+            "List open orders",
+            "GET",
+            "orders?status=open&limit=20",
+            "disabledParams:\n  - name: customer\n    value: \"7\"\n    position: 1\n",
+        ),
+        ("orders/create", "Create an order", "POST", "orders", "body:\n  type: json\n  text: '{\"customer\": 7, \"total\": 64.5}'\n"),
+        ("orders/find", "Find an order", "GET", "orders/1999", ""),
+        ("customers/list", "List customers", "GET", "customers", ""),
+        ("customers/remove", "Remove a customer", "DELETE", "customers/7", ""),
+    ];
+    for (file, name, method, path, more) in requests {
+        let file = t.data(&format!("collection/requests/{file}.yaml"));
+        fs::create_dir_all(file.parent().unwrap()).unwrap();
+        fs::write(file, format!("name: {name}\nmethod: {method}\nurl: http://api.example.com/v1/{path}\n{more}")).unwrap();
+    }
+    t.window = open(&t.data(""), &t.dialog, &t.clipboard);
+    // The size is in points, so the scale has to be set first.
+    t.window.set_pixels_per_point(2.0);
+    t.settle();
+    t.window.set_size([1120.0, 640.0].into());
+    t.settle();
+    for (name, status) in
+        [("Find an order", "404"), ("List customers", "200 OK"), ("Create an order", "201"), ("List open orders", "200 OK")]
+    {
+        t.click(name);
+        t.send();
+        t.sees(status);
+        if name != "List open orders" {
+            t.click("Back to Requests/History");
+        }
+    }
+    t.window.event(Event::PointerGone);
+    t.shot("readme-request");
+    t.click("Back to Requests/History");
+    t.window.event(Event::PointerGone);
+    t.shot("readme-lists");
+}

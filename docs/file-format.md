@@ -3,7 +3,7 @@
 The built-in collection and a workspace use the same layout.
 
 ```text
-tricurlatops.yaml                 format version and shared variables
+tricurlatops.yaml         format version and shared variables
 environments/
   local.yaml
 requests/

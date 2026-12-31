@@ -8,6 +8,10 @@ All data stays on this computer, and credentials are stored as plain text.
 
 It is a native Windows program written in Rust, with an [egui](https://github.com/emilk/egui) interface.
 
+![A request with its parameters on the left and the JSON response on the right](docs/images/request.png)
+
+![The saved requests of a workspace beside the history of everything that was sent](docs/images/lists.png)
+
 ## Download it
 
 Get the zip for 64-bit Windows from the [latest release](https://github.com/elliotjharper/TriCurlAtops/releases/latest).
@@ -44,6 +48,8 @@ Set `TRICURLATOPS_DATA_DIR` to a folder to keep them apart.
 
 To have the window tests save pictures of each screen in `target/tmp/shots`, set `TRICURLATOPS_SHOTS=1` and run
 `cargo test --test window -- --test-threads=1`.
+To take the pictures above again, run `cargo test --test window -- --ignored readme` with the same setting.
+They are saved there as `readme-request.png` and `readme-lists.png`, and belong in `docs/images`.
 
 ## Documentation
 
