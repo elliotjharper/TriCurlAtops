@@ -1,0 +1,11 @@
+appId: local.tern
+productName: Tern
+directories: { output: dist }
+files: [out/**, package.json]
+# Only packages listed under dependencies are copied into the app.
+# The interface is bundled by Vite, so its packages belong in devDependencies.
+win: { target: nsis, icon: build/icon.png }
+nsis: { oneClick: true, perMachine: false }
+mac: { target: dmg, icon: build/icon.png }
+linux: { target: AppImage, icon: build/icon.png, category: Development }
+publish: null
