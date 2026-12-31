@@ -1,6 +1,6 @@
 use eframe::egui::{
-    Align, Align2, Button, Checkbox, ComboBox, CornerRadius, Event, Frame, Id, Layout, Margin, Rect, Response, RichText, Role, Sense,
-    Stroke, TextEdit, Ui, ViewportCommand, WidgetInfo, WidgetText, pos2,
+    Align, Align2, Button, Checkbox, ComboBox, CornerRadius, Event, EventFilter, Frame, Id, Key, Layout, Margin, Modifiers, Rect, Response,
+    RichText, Role, Sense, Stroke, TextEdit, Ui, ViewportCommand, WidgetInfo, WidgetText, pos2,
     text::{CCursor, CCursorRange},
     text_edit::TextEditState,
     vec2,
@@ -143,9 +143,50 @@ pub fn choice<T: PartialEq + Clone>(ui: &mut Ui, name: &str, width: f32, options
     changed
 }
 
+/// A list whose choice also moves with the up and down arrows, whether the list is open or closed.
+/// Each step is a real choice, so use it only where passing over an option loses nothing.
+pub fn stepped_choice<T: PartialEq + Clone>(ui: &mut Ui, name: &str, width: f32, options: &[(T, String)], value: &mut T) {
+    let before = value.clone();
+    let seen_id = ui.scope_id().with((name, "row in sight"));
+    let seen = ui.data(|d| d.get_temp::<Option<usize>>(seen_id)).flatten();
+    let current = options.iter().position(|(option, _)| option == value);
+    let words = current.map_or("", |at| &options[at].1);
+    let list = ComboBox::from_id_salt(name).width(width).truncate().selected_text(RichText::new(words).font(text(14.0)));
+    let shown = list.show_ui(ui, |ui| {
+        for (at, (option, words)) in options.iter().enumerate() {
+            let row = ui.scope(|ui| menu_item(ui, words, Some(at) == current, false));
+            if row.inner {
+                *value = option.clone();
+            }
+            if Some(at) == current && seen != current {
+                row.response.scroll_to_me(None);
+            }
+        }
+    });
+    let open = shown.inner.is_some();
+    ui.data_mut(|d| _ = d.insert_temp(seen_id, current.filter(|_| open)));
+    let button = shown.response;
+    if open || *value != before {
+        button.request_focus();
+    }
+    if button.has_focus() {
+        // Without this, the arrows would move to another control.
+        let arrows = EventFilter { vertical_arrows: true, ..Default::default() };
+        ui.memory_mut(|m| m.set_focus_lock_filter(button.id, arrows));
+        let steps = ui.input_mut(|i| {
+            let mut count = |key| i.count_and_consume_key(Modifiers::NONE, key) as isize;
+            count(Key::ArrowDown) - count(Key::ArrowUp)
+        });
+        if let Some(at) = current.filter(|_| steps != 0) {
+            *value = options[at.saturating_add_signed(steps).min(options.len() - 1)].0.clone();
+        }
+    }
+    button.accessible_name(name);
+}
+
 pub fn menu_item(ui: &mut Ui, words: &str, selected: bool, danger: bool) -> bool {
     let look = look(ui);
-    let color = if danger { look.accent } else { look.ink };
+    let color = if danger { look.bad } else { look.ink };
     let label = RichText::new(words).font(text(14.0)).color(color);
     ui.set_min_width(170.0);
     let fill = if selected { look.select } else { eframe::egui::Color32::TRANSPARENT };

@@ -239,7 +239,7 @@ impl App {
         match &parsed {
             Some(Err(error)) => {
                 let words = if curl::looks_like(text) { error } else { "Paste a command that starts with curl." };
-                ui.label(RichText::new(words).color(look(ui).accent));
+                ui.label(RichText::new(words).color(look(ui).bad));
             }
             Some(Ok((request, left_out))) => {
                 ui.horizontal_wrapped(|ui| {
@@ -252,7 +252,7 @@ impl App {
             None => {}
         }
         if !warnings.is_empty() {
-            ui.label(RichText::new("Not converted").font(strong(14.0)).color(look(ui).accent));
+            ui.label(RichText::new("Not converted").font(strong(14.0)).color(look(ui).bad));
             ScrollArea::vertical().id_salt("warnings").max_height(160.0).auto_shrink([false, true]).show(ui, |ui| {
                 for warning in warnings {
                     ui.add(Label::new(warning).wrap());

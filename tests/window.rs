@@ -602,6 +602,29 @@ fn explains_a_failure_cancels_and_keeps_history() {
     t.shot("lists-dark");
     t.click("/ok");
     t.shot("request-dark");
+    t.ctrl(Key::Comma);
+    t.choose("Theme", "Dracula");
+    t.restart();
+    let theme = |t: &TriCurlAtops| {
+        let saved: Value = serde_json::from_str(&fs::read_to_string(t.data("settings.json")).unwrap()).unwrap();
+        saved["theme"].as_str().unwrap().to_owned()
+    };
+    assert_eq!(theme(&t), "dracula");
+    t.ctrl(Key::Comma);
+    t.window.get_by(|n| n.role() == Role::ComboBox && n.label().is_some_and(|l| l == "Theme")).click();
+    t.settle();
+    t.key(Modifiers::NONE, Key::ArrowDown);
+    t.key(Modifiers::NONE, Key::ArrowDown);
+    assert_eq!(theme(&t), "gruvbox-dark", "the arrows work while the list is open");
+    for _ in 0..20 {
+        t.key(Modifiers::NONE, Key::ArrowDown);
+    }
+    assert_eq!(theme(&t), "high-contrast", "the last theme is the end");
+    t.shot("theme-list-end");
+    t.key(Modifiers::NONE, Key::Escape);
+    assert!(!t.has("Tokyo Night"));
+    t.key(Modifiers::NONE, Key::ArrowUp);
+    assert_eq!(theme(&t), "dark-plus", "the arrows work while the list is closed");
 }
 
 #[test]
@@ -701,7 +724,7 @@ fn demo(stream: &mut (impl Read + Write)) {
 fn takes_the_readme_pictures() {
     let mut t = TriCurlAtops::start();
     let proxy = listen(|mut stream| demo(&mut stream));
-    fs::write(t.data("settings.json"), json!({ "theme": "light", "proxy": format!("http://{proxy}") }).to_string()).unwrap();
+    fs::write(t.data("settings.json"), json!({ "proxy": format!("http://{proxy}") }).to_string()).unwrap();
     let requests = [
         (
             "orders/list",

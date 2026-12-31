@@ -1,80 +1,47 @@
 use std::{fs::File, sync::Arc};
 
 use eframe::egui::{
-    Color32, Context, CornerRadius, FontData, FontDefinitions, FontFamily, FontId, FontTweak, Margin, Shadow, Stroke, Style, TextStyle,
-    Theme, Ui, vec2,
+    Color32, Context, CornerRadius, FontData, FontDefinitions, FontFamily, FontId, FontTweak, Id, Margin, Shadow, Stroke, Style, TextStyle,
+    Theme, ThemePreference, Ui, vec2,
 };
 
-pub struct Look {
-    pub bg: Color32,
-    pub ink: Color32,
-    pub quiet: Color32,
-    pub panel: Color32,
-    pub hover: Color32,
-    pub line: Color32,
-    pub edge: Color32,
-    pub bar: Color32,
-    pub accent: Color32,
-    pub on_accent: Color32,
-    pub blush: Color32,
-    pub select: Color32,
-    pub text_value: Color32,
-    pub number_value: Color32,
-}
-
-const fn rgb(hex: u32) -> Color32 {
-    Color32::from_rgb((hex >> 16) as u8, (hex >> 8) as u8, hex as u8)
-}
+pub use super::themes::Look;
+use super::themes::{DARK, LIGHT, THEMES, rgb};
+use crate::model::ThemeChoice;
 
 /// Marks a button that destroys something for good. It is darker than the red of ordinary main buttons.
 pub const DANGER: Color32 = Color32::from_rgb(140, 0, 26);
-/// The red of the toast and of a protected environment. It is the same in both themes.
+/// The red of the toast and of a protected environment. It is the same in every theme.
 pub const ALARM: Color32 = rgb(0xb3260f);
-pub const BAR_HOVER: Color32 = rgb(0x353c42);
 
-const LIGHT: Look = Look {
-    bg: rgb(0xffffff),
-    ink: rgb(0x15181b),
-    quiet: rgb(0x56606a),
-    panel: rgb(0xeceff1),
-    hover: rgb(0xf2f4f6),
-    line: rgb(0xcfd5d9),
-    edge: rgb(0x8a959d),
-    bar: rgb(0x15181b),
-    accent: rgb(0xb3260f),
-    on_accent: rgb(0xffffff),
-    blush: rgb(0xfbe4df),
-    select: rgb(0xcfe0ec),
-    text_value: rgb(0x1f5f8b),
-    number_value: rgb(0x7a4a00),
-};
-const DARK: Look = Look {
-    bg: rgb(0x16191c),
-    ink: rgb(0xeef1f3),
-    quiet: rgb(0xa3adb5),
-    panel: rgb(0x1f2428),
-    hover: rgb(0x242a2f),
-    line: rgb(0x363e45),
-    edge: rgb(0x59646d),
-    bar: rgb(0x0b0d0f),
-    accent: rgb(0xff8a73),
-    on_accent: rgb(0x16191c),
-    blush: rgb(0x43211b),
-    select: rgb(0x2d4a5e),
-    text_value: rgb(0x8cc4ea),
-    number_value: rgb(0xf0b866),
-};
+/// The themes for a light and for a dark Windows. Both are the same unless the theme follows Windows.
+type Pair = [&'static Look; 2];
+
+fn pair_id() -> Id {
+    Id::unique("theme colours")
+}
 
 pub fn look(ui: &Ui) -> &'static Look {
-    of(ui.visuals().dark_mode)
+    of(ui.ctx(), ui.visuals().dark_mode)
+}
+pub fn of(ctx: &Context, dark: bool) -> &'static Look {
+    ctx.data(|d| d.get_temp::<Pair>(pair_id())).unwrap_or([&LIGHT, &DARK])[usize::from(dark)]
 }
 
 impl Look {
+    /// The colour of a status. None means that no reply came.
+    pub fn status(&self, status: Option<u16>) -> Color32 {
+        match status {
+            Some(200..300) => self.good,
+            Some(..400) => self.ink,
+            _ => self.bad,
+        }
+    }
     pub fn method(&self, method: &str) -> Color32 {
         match method {
-            "GET" => self.text_value,
-            "POST" | "PUT" | "PATCH" => self.number_value,
-            "DELETE" => self.accent,
+            "GET" => self.reads,
+            "POST" | "PUT" | "PATCH" => self.writes,
+            "DELETE" => self.bad,
             _ => self.quiet,
         }
     }
@@ -129,7 +96,7 @@ fn style(style: &mut Style, look: &Look) {
     spacing.interact_size = vec2(32.0, 32.0);
     spacing.icon_width = 17.0;
     spacing.icon_width_inner = 10.0;
-    spacing.combo_height = 320.0;
+    spacing.combo_height = 420.0;
     spacing.menu_margin = Margin::same(5);
     style.interaction.selectable_labels = false;
 
@@ -167,11 +134,18 @@ fn style(style: &mut Style, look: &Look) {
 
 pub fn install(ctx: &Context) {
     ctx.set_fonts(fonts());
-    ctx.style_mut_of(Theme::Light, |s| style(s, &LIGHT));
-    ctx.style_mut_of(Theme::Dark, |s| style(s, &DARK));
     egui_extras::install_image_loaders(ctx);
 }
 
-pub fn of(dark: bool) -> &'static Look {
-    if dark { &DARK } else { &LIGHT }
+pub fn apply(ctx: &Context, choice: ThemeChoice) {
+    let named = THEMES.iter().find(|(theme, ..)| *theme == choice).map(|(.., look)| *look);
+    let pair: Pair = named.map_or([&LIGHT, &DARK], |look| [look, look]);
+    ctx.data_mut(|d| d.insert_temp(pair_id(), pair));
+    ctx.style_mut_of(Theme::Light, |s| style(s, pair[0]));
+    ctx.style_mut_of(Theme::Dark, |s| style(s, pair[1]));
+    ctx.set_theme(match named {
+        None => ThemePreference::System,
+        Some(look) if look.dark => ThemePreference::Dark,
+        Some(_) => ThemePreference::Light,
+    });
 }

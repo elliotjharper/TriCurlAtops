@@ -273,12 +273,34 @@ pub struct Marker {
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "lowercase")]
+#[serde(rename_all = "kebab-case")]
 pub enum ThemeChoice {
-    #[default]
     System,
     Light,
+    CatppuccinLatte,
+    GithubLight,
+    GruvboxLight,
+    SolarizedLight,
+    LightPlus,
     Dark,
+    CatppuccinMocha,
+    #[default]
+    Dracula,
+    GithubDark,
+    GruvboxDark,
+    Monokai,
+    Nord,
+    OneDark,
+    SolarizedDark,
+    TokyoNight,
+    DarkPlus,
+    HighContrast,
+}
+
+/// Reads a theme. An unknown name must not fail, because that would reset every other setting too.
+fn theme<'de, D: Deserializer<'de>>(from: D) -> Result<ThemeChoice, D::Error> {
+    let stored = serde_json::Value::deserialize(from)?;
+    Ok(serde_json::from_value(stored).unwrap_or_default())
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -297,6 +319,7 @@ pub struct Settings {
     pub ca_file: String,
     pub insecure_hosts: Vec<String>,
     pub history_days: u32,
+    #[serde(deserialize_with = "theme")]
     pub theme: ThemeChoice,
     /// The width of the request editor, as a share of the space it divides with the response.
     pub split: f32,
@@ -316,7 +339,7 @@ impl Default for Settings {
             ca_file: String::new(),
             insecure_hosts: vec![],
             history_days: 30,
-            theme: ThemeChoice::System,
+            theme: ThemeChoice::default(),
             split: 0.5,
             closed_folders: vec![],
         }

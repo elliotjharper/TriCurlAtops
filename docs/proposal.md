@@ -41,7 +41,7 @@ Three things then get in the way of someone who only wants to call an API:
 - Cancel, timeout, redirects, proxy, extra CA certificate, and per-host certificate skipping
 - History with search, resend and copy to a new request
 - Import from cURL and OpenAPI 3, and copy as cURL
-- A command palette, and light and dark themes
+- A command palette, and light and dark themes, including the well-known ones from code editors
 
 **Not built, and worth adding only when missed**
 

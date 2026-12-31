@@ -22,7 +22,8 @@ const MAX_MATCHES: usize = 10_000;
 
 fn colour(look: &Look, token: Token) -> Color32 {
     match token {
-        Token::Key | Token::Other => look.ink,
+        Token::Key => look.key,
+        Token::Other => look.ink,
         Token::Text => look.text_value,
         Token::Value => look.number_value,
     }
@@ -31,9 +32,8 @@ fn colour(look: &Look, token: Token) -> Color32 {
 #[derive(Default)]
 struct Colourer;
 
-impl ComputerMut<(&str, bool, bool), LayoutJob> for Colourer {
-    fn compute(&mut self, (text, is_json, dark): (&str, bool, bool)) -> LayoutJob {
-        let look = super::theme::of(dark);
+impl ComputerMut<(&str, bool, &'static Look), LayoutJob> for Colourer {
+    fn compute(&mut self, (text, is_json, look): (&str, bool, &'static Look)) -> LayoutJob {
         let mut job = LayoutJob::default();
         let format = |color| TextFormat { line_height: Some(ROW), ..TextFormat::simple(mono(FONT_SIZE), color) };
         if is_json && text.len() < 4 * MAX_COLOURED {
@@ -65,9 +65,8 @@ pub fn is_json(ui: &Ui, text: &str) -> bool {
 /// Edits the body of a request.
 pub fn editor(ui: &mut Ui, text: &mut String, is_json: bool) -> bool {
     let look = look(ui);
-    let dark = ui.visuals().dark_mode;
     let mut layouter = |ui: &Ui, text: &dyn egui::TextBuffer, width: f32| {
-        let key = (text.as_str(), is_json, dark);
+        let key = (text.as_str(), is_json, look);
         let mut job = ui.memory_mut(|m| m.caches.cache::<FrameCache<LayoutJob, Colourer>>().get(key).clone());
         job.wrap.max_width = width;
         ui.fonts_mut(|f| f.layout_job(job))

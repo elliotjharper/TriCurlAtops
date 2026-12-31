@@ -203,7 +203,7 @@ fn summary(ui: &mut Ui, response: &Response, settings: &Settings) {
     strip(ui, look.panel, Margin::symmetric(16, 10), |ui| {
         ui.horizontal_wrapped(|ui| {
             ui.spacing_mut().item_spacing = vec2(18.0, 4.0);
-            let color = if response.status >= 400 { look.accent } else { look.ink };
+            let color = look.status(Some(response.status));
             let status = format!("{} {}", response.status, response.status_text);
             ui.label(RichText::new(status.trim()).font(strong(24.0)).color(color));
             ui.label(time(response.timing.total));
@@ -242,7 +242,7 @@ fn show_failure(ui: &mut Ui, failure: &Failure, retry: fn(&mut App), acts: &mut 
                     let (fill, ink, state) = if *at < stage {
                         (look.ink, look.bg, "Done")
                     } else if *at == stage {
-                        (look.accent, look.on_accent, "Failed")
+                        (look.bad, look.bg, "Failed")
                     } else {
                         (look.panel, look.quiet, "Not run")
                     };

@@ -330,7 +330,7 @@ fn request_row(ui: &mut Ui, request: &RequestRow, depth: usize, busy: bool, acts
 fn problem_row(ui: &mut Ui, id: &str, message: &str, acts: &mut Acts) -> bool {
     let name = format!("Cannot read {id}");
     let Row { rect, response } = row(ui, id, &name, Sense::click());
-    cut_text(ui, rect.shrink2(vec2(12.0, 0.0)), &name, text(14.0), look(ui).accent, Align2::LEFT_CENTER);
+    cut_text(ui, rect.shrink2(vec2(12.0, 0.0)), &name, text(14.0), look(ui).bad, Align2::LEFT_CENTER);
     if response.on_hover_text(message).clicked() {
         let words = format!("{id}: {message}");
         acts.run(move |app| app.notify(words, true));

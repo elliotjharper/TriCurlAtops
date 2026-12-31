@@ -98,4 +98,5 @@ flowchart LR
 | `Ctrl+E` | Variables and environments |
 | `Ctrl+H` | All requests and history |
 | `Ctrl+,` | Settings |
+| `Up` and `Down` | Move through the themes, when the theme list in Settings is selected |
 | `Ctrl+F` | Find in the response |

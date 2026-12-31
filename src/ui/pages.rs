@@ -12,8 +12,10 @@ use super::{
     request,
     response::{Panel, time},
     theme::{DANGER, look, strong, text},
+    themes::THEMES,
     widgets::{
-        Field, Icon, auth, button, button_if, choice, code, cut_text, empty, heading, icon_button, named_field, pairs, primary, quiet,
+        Field, Icon, auth, button, button_if, code, cut_text, empty, heading, icon_button, named_field, pairs, primary, quiet,
+        stepped_choice,
     },
 };
 use crate::{
@@ -210,6 +212,14 @@ pub fn settings(ui: &mut Ui, draft: &mut SettingsDraft, current: &Settings, acts
     page(ui, "settings", |ui| {
         let small = |ui: &mut Ui, words: &str| drop(ui.label(quiet(ui, words).font(text(13.0))));
         heading(ui, "Settings", 26.0);
+        heading(ui, "Appearance", 18.0);
+        ui.label(RichText::new("Theme").font(strong(14.0)));
+        let system = std::iter::once((ThemeChoice::System, "Same as Windows".to_owned()));
+        let themes: Vec<_> = system.chain(THEMES.iter().map(|(theme, name, _)| (*theme, (*name).to_owned()))).collect();
+        stepped_choice(ui, "Theme", 420.0, &themes, &mut next.theme);
+        small(ui, "The up and down arrows move through the themes.");
+
+        ui.add_space(8.0);
         heading(ui, "Sending", 18.0);
         if named_field(ui, "Wait for a response, in seconds", &mut draft.timeout).changed()
             && let Some(seconds) = draft.timeout.trim().parse().ok().filter(|s| (0.0..=3600.0).contains(s))
@@ -243,11 +253,7 @@ pub fn settings(ui: &mut Ui, draft: &mut SettingsDraft, current: &Settings, acts
         next.insecure_hosts.retain(|host| ui.horizontal(|ui| (ui.label(code(host)), !button(ui, "Check again")).1).inner);
 
         ui.add_space(8.0);
-        heading(ui, "App", 18.0);
-        ui.label(RichText::new("Theme").font(strong(14.0)));
-        let themes = [(ThemeChoice::System, "Same as Windows"), (ThemeChoice::Light, "Light"), (ThemeChoice::Dark, "Dark")]
-            .map(|(t, n)| (t, n.to_owned()));
-        choice(ui, "Theme", 420.0, &themes, &mut next.theme);
+        heading(ui, "History", 18.0);
         if named_field(ui, "Keep history, in days", &mut draft.days).changed()
             && let Some(days) = draft.days.trim().parse().ok().filter(|d| (1..=3650).contains(d))
         {
@@ -410,7 +416,7 @@ fn history_row(ui: &mut Ui, row: &HistoryRow, acts: &mut Acts) {
     request::method_label(ui, cell(l + 50.0, l + 112.0), &row.method);
     let time_at = r - environment - 58.0;
     cut_text(ui, cell(l + 116.0, time_at - 72.0), &row.url, text(14.0), look.ink, Align2::LEFT_CENTER);
-    let color = if row.status.is_none_or(|s| s >= 400) { look.accent } else { look.ink };
+    let color = look.status(row.status);
     cut_text(ui, cell(time_at - 66.0, time_at - 6.0), &status, strong(14.0), color, Align2::LEFT_CENTER);
     let took = row.ms.map(|ms| time(ms as f64)).unwrap_or_default();
     cut_text(ui, cell(time_at, r - environment - 4.0), &took, text(14.0), look.quiet, Align2::LEFT_CENTER);
@@ -422,10 +428,11 @@ fn history_row(ui: &mut Ui, row: &HistoryRow, acts: &mut Acts) {
 }
 
 pub fn header_button(ui: &mut Ui, words: &str, hint: &str, selected: bool) -> bool {
-    let fill = if selected { super::theme::BAR_HOVER } else { eframe::egui::Color32::TRANSPARENT };
+    let look = look(ui);
+    let fill = if selected { look.bar_hover } else { eframe::egui::Color32::TRANSPARENT };
     ui.scope(|ui| {
         ui.visuals_mut().widgets.inactive.weak_bg_fill = fill;
-        ui.add(Button::new(RichText::new(words).color(eframe::egui::Color32::WHITE))).on_hover_text(hint).clicked()
+        ui.add(Button::new(RichText::new(words).color(look.bar_ink))).on_hover_text(hint).clicked()
     })
     .inner
 }

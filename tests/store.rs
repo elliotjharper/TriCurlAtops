@@ -181,6 +181,9 @@ fn settings_change_one_at_a_time_and_survive_damage() {
     let again = SettingsFile::open(file.clone()).current;
     assert_eq!((again.workspace.as_deref(), again.timeout_seconds, again.theme), (Some("C:/work"), 5.0, ThemeChoice::Dark));
     assert_eq!(again.active_environment["C:/work"], "local");
+    fs::write(&file, r#"{"timeoutSeconds":5,"theme":"from-the-future"}"#).unwrap();
+    let odd = SettingsFile::open(file.clone()).current;
+    assert_eq!((odd.timeout_seconds, odd.theme), (5.0, ThemeChoice::Dracula), "an unknown theme changes nothing else");
     fs::write(&file, "{ broken").unwrap();
     assert_eq!(SettingsFile::open(file).current, Default::default());
 }

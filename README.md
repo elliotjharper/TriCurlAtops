@@ -12,6 +12,9 @@ It is a native Windows program written in Rust, with an [egui](https://github.co
 
 ![The saved requests of a workspace beside the history of everything that was sent](docs/images/lists.png)
 
+These show the Dracula theme, which it starts with.
+Settings has 18 more, including GitHub, Nord, One Dark, Solarized and one that follows Windows.
+
 ## Download it
 
 Get the zip for 64-bit Windows from the [latest release](https://github.com/elliotjharper/TriCurlAtops/releases/latest).

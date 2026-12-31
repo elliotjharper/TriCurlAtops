@@ -5,6 +5,7 @@ mod pages;
 mod request;
 mod response;
 mod theme;
+mod themes;
 mod widgets;
 
 use std::{
@@ -19,7 +20,7 @@ use std::{
 
 use eframe::egui::{
     self, Align, Align2, Area, CentralPanel, Color32, Context, CursorIcon, Event, Frame, Id, Key, Label, Layout, Margin, Modifiers, Order,
-    Panel as SidePanel, Popup, Rect, RichText, Sense, Stroke, ThemePreference, Ui, UiBuilder, ViewportCommand,
+    Panel as SidePanel, Popup, Rect, RichText, Sense, Stroke, Ui, UiBuilder, ViewportCommand,
     text::{CCursor, CCursorRange},
     text_edit::TextEditState,
     vec2,
@@ -28,10 +29,7 @@ use eframe::egui::{
 use crate::{
     curl,
     http::Cancel,
-    model::{
-        Body, Environments, Failure, FolderSettings, ImportPlan, Outcome, RequestDefinition, RequestRow, Res, Settings, Stage, ThemeChoice,
-        Tree,
-    },
+    model::{Body, Environments, Failure, FolderSettings, ImportPlan, Outcome, RequestDefinition, RequestRow, Res, Settings, Stage, Tree},
     openapi,
     service::{Job, Service},
     store::{Saved, at, leaf},
@@ -173,11 +171,7 @@ impl App {
     }
 
     fn apply_theme(&self) {
-        self.ctx.set_theme(match self.service.settings.current.theme {
-            ThemeChoice::System => ThemePreference::System,
-            ThemeChoice::Light => ThemePreference::Light,
-            ThemeChoice::Dark => ThemePreference::Dark,
-        });
+        theme::apply(&self.ctx, self.service.settings.current.theme);
     }
 
     fn notify(&mut self, text: impl Into<String>, bad: bool) {
@@ -870,10 +864,10 @@ impl App {
         SidePanel::top("header").frame(frame).show_separator_line(false).show(ui, |ui| {
             let widgets = &mut ui.visuals_mut().widgets;
             for state in [&mut widgets.inactive, &mut widgets.hovered, &mut widgets.active, &mut widgets.open] {
-                state.weak_bg_fill = theme::BAR_HOVER;
+                state.weak_bg_fill = look.bar_hover;
                 state.bg_stroke = Stroke::NONE;
             }
-            widgets.active.bg_stroke = Stroke::new(2.0, Color32::WHITE);
+            widgets.active.bg_stroke = Stroke::new(2.0, look.bar_ink);
             ui.horizontal(|ui| {
                 let here = matches!(&self.view, View::Home(view) if view.entry.is_none());
                 if !here && pages::header_button(ui, "Back to Requests/History", "Ctrl+H", true) {
@@ -893,7 +887,7 @@ impl App {
                 let size = vec2(100.0, 32.0);
                 let middle = ui.ctx().content_rect().center().x.min(right.left() - 8.0 - size.x / 2.0);
                 let place = Rect::from_center_size(egui::pos2(middle, right.center().y), size);
-                let paste = egui::Button::new(RichText::new("Paste cURL").color(Color32::WHITE));
+                let paste = egui::Button::new(RichText::new("Paste cURL").color(look.bar_ink));
                 if ui.put(place, paste).on_hover_text("Makes a new request from the cURL command you copied").clicked() {
                     acts.run(Self::new_from_clipboard);
                 }
@@ -907,7 +901,8 @@ impl App {
         let guarded = current.is_some_and(|e| e.protected);
         let title = |name: &str, protected: bool| if protected { format!("{name} (protected)") } else { name.to_owned() };
         let words = current.map_or("No environment".into(), |e| title(&e.name, e.protected));
-        let (fill, ink) = if guarded { (theme::ALARM, Color32::WHITE) } else { (Color32::WHITE, theme::of(false).ink) };
+        let look = look(ui);
+        let (fill, ink) = if guarded { (theme::ALARM, Color32::WHITE) } else { (look.bar_hover, look.bar_ink) };
         ui.scope(|ui| {
             let widgets = &mut ui.visuals_mut().widgets;
             for state in [&mut widgets.inactive, &mut widgets.hovered, &mut widgets.active, &mut widgets.open] {
@@ -995,14 +990,15 @@ impl App {
             return;
         };
         ctx.request_repaint_after(left);
-        let fill = if notice.bad { theme::ALARM } else { theme::of(ctx.global_style().visuals.dark_mode).bar };
+        let look = theme::of(ctx, ctx.global_style().visuals.dark_mode);
+        let (fill, ink) = if notice.bad { (theme::ALARM, Color32::WHITE) } else { (look.bar_hover, look.bar_ink) };
         let mut dismissed = false;
         Area::new(Id::unique("toast")).order(Order::Tooltip).anchor(Align2::CENTER_BOTTOM, vec2(0.0, -18.0)).show(ctx, |ui| {
             let frame = Frame::new().fill(fill).corner_radius(8).inner_margin(Margin::symmetric(16, 9)).shadow(ui.visuals().popup_shadow);
             frame.show(ui, |ui| {
                 ui.set_max_width(ctx.content_rect().width() * 0.8);
                 ui.horizontal(|ui| {
-                    ui.add(Label::new(RichText::new(&notice.text).color(Color32::WHITE)).wrap());
+                    ui.add(Label::new(RichText::new(&notice.text).color(ink)).wrap());
                     if notice.bad {
                         dismissed = icon_button(ui, Icon::Cross, "Dismiss", true, true).clicked();
                     }
