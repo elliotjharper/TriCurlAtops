@@ -49,3 +49,7 @@ Start with the proposal.
 | [Security](docs/security.md) | What do we defend against, and how? |
 | [Roadmap](docs/roadmap.md) | What is done, and what might come next? |
 | [Decisions](docs/decisions.md) | What was chosen, and what was rejected? |
+
+## Licence
+
+Tern is under the [MIT licence](LICENSE).

@@ -1,9 +1,5 @@
 # User flow
 
-The canvas [Tern user flow](https://claude.ai/artifact/Ga787zFG5N1rcqQaPmv3sX) draws these screens.
-The step numbers here and on the canvas are the same.
-When the two disagree, fix this file first and then the canvas.
-
 ```mermaid
 flowchart LR
   F1[1 Home] --> F2[2 New request]
