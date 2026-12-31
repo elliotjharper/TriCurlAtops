@@ -93,4 +93,4 @@ flowchart LR
 | `Ctrl+E` | Variables and environments |
 | `Ctrl+H` | History |
 | `Ctrl+,` | Settings |
-| `Ctrl+F` | Find in the body or response |
+| `Ctrl+F` | Find in the response |

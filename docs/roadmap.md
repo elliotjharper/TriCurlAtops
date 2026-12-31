@@ -10,7 +10,7 @@ What comes next should be decided by using it.
 - [x] Variables, environments and protected environments
 - [x] History
 - [x] cURL and OpenAPI import
-- [x] Windows installer
+- [x] A native Rust version in a single file
 - [ ] Two weeks of daily use, noting each time another tool is needed
 
 ## Candidates

@@ -50,6 +50,8 @@ Three things then get in the way of someone who only wants to call an API:
 - Using a value from one response in the next request
 - GraphQL, WebSocket and streaming responses
 - HTTP/2
+- Find inside the request body
+- An installer
 - Import from Insomnia, Postman and Yaak
 
 **Out**
@@ -62,15 +64,16 @@ Three things then get in the way of someone who only wants to call an API:
 
 | Measure | Target | How it is checked |
 |---|---|---|
-| Cold start to a usable window | Under 2 seconds | Measured by hand on the installed app |
-| Time that Tern adds to a request | Under 20 ms at the median | Unit test against a local server |
-| Listing 1,000 requests | Under 1 second | Unit test |
-| Scrolling a large JSON response | No step over 250 ms | End-to-end test with about 3 MB |
+| Cold start to a usable window | Under 2 seconds | Measured by hand on the release build |
+| Time that Tern adds to a request | Under 20 ms at the median | Test against a local server |
+| Listing 1,000 requests | Under 1 second | Test on a real disk |
+| Scrolling a large JSON response | Under 50 ms a frame | Window test with about 3 MB |
 
 ## Risks
 
 | Risk | Response |
 |---|---|
 | A good free tool already does this | Use Tern for two weeks. If you go back to another tool, write down why. |
-| Electron is heavy | Keep dependencies few, and measure start-up when adding one |
+| egui is young, and its interface changes between versions | Keep to one version, and update it on purpose |
+| Tern has its own HTTP code, so it can have its own bugs | Test it against real servers. When a reply looks wrong, compare it with cURL. |
 | Scope creeps towards a platform | The "Out" list changes only through a recorded [decision](decisions.md) |
