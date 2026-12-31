@@ -8,6 +8,13 @@ All data stays on this computer, and credentials are stored as plain text.
 
 It is a native Windows program written in Rust, with an [egui](https://github.com/emilk/egui) interface.
 
+## Download it
+
+Get the zip for 64-bit Windows from the [latest release](https://github.com/elliotjharper/TriCurlAtops/releases/latest).
+Unzip it anywhere and run `tricurlatops.exe`. There is no installer.
+The program is not signed, so Windows may warn that it does not know the publisher.
+Each release lists the SHA-256 of its zip, so you can check that the download is the same file.
+
 ## Build it
 
 You need stable Rust and the Visual Studio C++ build tools.
@@ -19,7 +26,9 @@ cargo build --release
 
 This makes one file, `target/release/tricurlatops.exe`, which needs no installer.
 Copy it anywhere and run it.
-It is not signed, so Windows may ask you to confirm.
+
+To make the zip for a release, run `python tools/release.py`, which needs Python 3.11 or newer.
+It also removes the paths of your own computer from the program.
 
 ## Work on it
 
@@ -53,3 +62,5 @@ Start with the proposal.
 ## Licence
 
 TriCurlAtops is under the [MIT licence](LICENSE).
+The libraries and fonts inside the program have their own licences.
+They are listed in `THIRD-PARTY-LICENCES.txt` in the zip of every release.
