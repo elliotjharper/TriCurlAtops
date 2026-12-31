@@ -3966,44 +3966,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "tern"
-version = "0.2.0"
-dependencies = [
- "arboard",
- "base64",
- "brotli",
- "eframe",
- "egui_extras",
- "egui_kittest",
- "encoding_rs",
- "flate2",
- "httparse",
- "image",
- "jiff",
- "memmap2",
- "percent-encoding",
- "polling",
- "raw-window-handle",
- "rcgen",
- "rfd",
- "rusqlite",
- "rustls",
- "rustls-platform-verifier",
- "serde",
- "serde_json",
- "serde_yaml_ng",
- "socket2",
- "tempfile",
- "trash",
- "unicode-normalization",
- "url",
- "uuid",
- "windows-sys 0.61.2",
- "winresource",
- "zstd",
-]
-
-[[package]]
 name = "thiserror"
 version = "1.0.69"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -4232,6 +4194,44 @@ dependencies = [
  "objc2-foundation 0.3.2",
  "urlencoding",
  "windows",
+]
+
+[[package]]
+name = "tricurlatops"
+version = "0.2.0"
+dependencies = [
+ "arboard",
+ "base64",
+ "brotli",
+ "eframe",
+ "egui_extras",
+ "egui_kittest",
+ "encoding_rs",
+ "flate2",
+ "httparse",
+ "image",
+ "jiff",
+ "memmap2",
+ "percent-encoding",
+ "polling",
+ "raw-window-handle",
+ "rcgen",
+ "rfd",
+ "rusqlite",
+ "rustls",
+ "rustls-platform-verifier",
+ "serde",
+ "serde_json",
+ "serde_yaml_ng",
+ "socket2",
+ "tempfile",
+ "trash",
+ "unicode-normalization",
+ "url",
+ "uuid",
+ "windows-sys 0.61.2",
+ "winresource",
+ "zstd",
 ]
 
 [[package]]

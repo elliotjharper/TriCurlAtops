@@ -96,7 +96,7 @@ pub fn serve(stream: &mut (impl Read + Write), away: &str) {
         "/bad-gzip" => reply("200 OK", &[("Content-Encoding", "gzip")], b"not gzip"),
         "/empty-gzip" => reply("200 OK", &[("Content-Encoding", "gzip")], b""),
         "/empty" => b"HTTP/1.1 204 No Content\r\nContent-Encoding: gzip\r\n\r\n".to_vec(),
-        "/large" => reply("200 OK", &[], &vec![b'x'; tern::http::DISPLAY_LIMIT_BYTES + 10]),
+        "/large" => reply("200 OK", &[], &vec![b'x'; tricurlatops::http::DISPLAY_LIMIT_BYTES + 10]),
         "/latin" => reply("200 OK", &[("Content-Type", "text/plain; charset=iso-8859-1")], &[0xe9]),
         "/binary" => reply("200 OK", &[], &[1, 0, 2]),
         "/png" => reply("200 OK", &[("Content-Type", "image/png")], &[137, 80, 78, 71, 0]),

@@ -3,8 +3,8 @@ fn main() {
     #[cfg(windows)]
     winresource::WindowsResource::new()
         .set_icon("build/icon.ico")
-        .set("ProductName", "Tern")
-        .set("FileDescription", "Tern")
+        .set("ProductName", "TriCurlAtops")
+        .set("FileDescription", "TriCurlAtops")
         .compile()
         .expect("the Windows icon and version details should compile");
 }

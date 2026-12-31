@@ -28,7 +28,7 @@ pub fn to_http_url(typed: &str) -> Res<Url> {
     let url = Url::parse(&full).map_err(|_| format!("\"{text}\" is not a valid URL."))?;
     match url.scheme() {
         "http" | "https" => Ok(url),
-        other => Err(format!("Tern can only send to http and https, not {other}.")),
+        other => Err(format!("TriCurlAtops can only send to http and https, not {other}.")),
     }
 }
 

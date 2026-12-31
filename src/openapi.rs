@@ -141,7 +141,7 @@ impl<'a> Reader<'a> {
             ("http", "basic") => Auth::Basic { username: var("username"), password: var("password") },
             ("http", "bearer") => Auth::Bearer { token: var("token") },
             ("oauth2" | "openIdConnect", _) => {
-                self.warn(format!("{name}: Tern cannot fetch an OAuth token. Paste one into the variable called token."));
+                self.warn(format!("{name}: TriCurlAtops cannot fetch an OAuth token. Paste one into the variable called token."));
                 Auth::Bearer { token: var("token") }
             }
             ("apiKey", _) if scheme["in"] != "cookie" => Auth::ApiKey {
@@ -181,7 +181,7 @@ impl<'a> Reader<'a> {
 pub fn plan(text: &str) -> Res<ImportPlan> {
     let document = yaml::from_str::<yaml::Value>(text).map(to_json).map_err(|e| format!("This file could not be read. {e}"))?;
     if document.get("swagger").is_some() {
-        return Err("This is a Swagger 2 file. Tern reads OpenAPI 3.".into());
+        return Err("This is a Swagger 2 file. TriCurlAtops reads OpenAPI 3.".into());
     }
     if !plain(&document["openapi"]).starts_with("3.") {
         return Err("This file is not an OpenAPI 3 document.".into());

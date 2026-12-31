@@ -51,7 +51,7 @@ pub fn login_of(url: &Url) -> Option<String> {
 }
 
 /// Works out exactly what to send.
-/// Headers on the request win over headers from its folders, and any written header wins over one that Tern adds.
+/// Headers on the request win over headers from its folders, and any written header wins over one that TriCurlAtops adds.
 pub fn prepare(definition: &RequestDefinition, inherited: &(Vec<Pair>, Auth), variables: &Variables) -> Result<Prepared, NotReady> {
     let mut missing = vec![];
     let mut fill = |text: &str| resolve(text, variables, &mut missing);
@@ -171,7 +171,7 @@ impl Payload {
                 parts.push(Part::File(path.clone(), file_size(path)?));
             }
             WireBody::Multipart(fields) => {
-                let boundary = format!("----tern{}", uuid::Uuid::new_v4().simple());
+                let boundary = format!("----tricurlatops{}", uuid::Uuid::new_v4().simple());
                 let escape = |text: &str| text.replace('"', "%22").replace('\r', "%0D").replace('\n', "%0A");
                 let mut text = |chunk: String, parts: &mut Vec<Part>| {
                     preview += &chunk;

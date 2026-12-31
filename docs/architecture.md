@@ -2,7 +2,7 @@
 
 ## Parts
 
-Tern is one process.
+TriCurlAtops is one process.
 
 ```mermaid
 flowchart LR

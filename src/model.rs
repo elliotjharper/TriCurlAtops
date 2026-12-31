@@ -194,7 +194,7 @@ pub struct RequestDefinition {
     pub auth: Auth,
     #[serde(default, skip_serializing_if = "is_no_body")]
     pub body: Body,
-    /// Keys that Tern does not know. They must survive a save.
+    /// Keys that TriCurlAtops does not know. They must survive a save.
     #[serde(flatten)]
     pub unknown: Mapping,
 }
@@ -261,7 +261,7 @@ fn one() -> u32 {
     1
 }
 
-/// The contents of `tern.yaml`, which marks the top of a collection.
+/// The contents of `tricurlatops.yaml`, which marks the top of a collection.
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Marker {
     #[serde(default = "one")]

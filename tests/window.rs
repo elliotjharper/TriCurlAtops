@@ -21,7 +21,7 @@ use egui_kittest::{
 };
 use serde_json::{Value, json};
 use tempfile::TempDir;
-use tern::{
+use tricurlatops::{
     service::Service,
     ui::{App, Host},
 };
@@ -57,7 +57,7 @@ fn handle(stream: &mut (impl Read + Write + ?Sized)) {
     }
 }
 
-struct Tern {
+struct TriCurlAtops {
     dir: TempDir,
     server: String,
     /// What the next file or folder dialog answers.
@@ -84,10 +84,10 @@ fn open(data: &Path, dialog: &Rc<RefCell<Option<PathBuf>>>, clipboard: &Rc<RefCe
 
 /// Pictures are taken only on request, because opening several graphics devices at once crashes some drivers.
 fn wants_shots() -> bool {
-    std::env::var_os("TERN_SHOTS").is_some()
+    std::env::var_os("TRICURLATOPS_SHOTS").is_some()
 }
 
-impl Tern {
+impl TriCurlAtops {
     fn start() -> Self {
         let dir = tempfile::tempdir().unwrap();
         let dialog = Rc::default();
@@ -96,9 +96,9 @@ impl Tern {
         fs::write(dir.path().join("data/settings.json"), r#"{"theme":"light"}"#).unwrap();
         let window = open(&dir.path().join("data"), &dialog, &clipboard);
         let server = listen(|mut stream| handle(&mut stream)).to_string();
-        let mut tern = Self { dir, server, dialog, clipboard, window };
-        tern.settle();
-        tern
+        let mut app = Self { dir, server, dialog, clipboard, window };
+        app.settle();
+        app
     }
 
     /// Closes the app and opens it again with the same data.
@@ -141,10 +141,11 @@ impl Tern {
     fn sees(&mut self, words: &str) {
         self.until(words, |t| t.has(words));
     }
+    /// The viewer reports its rows on screen, so a long line has a break wherever it wraps.
     fn body_has(&mut self, words: &str) {
         self.until(words, |t| {
             let body = t.window.query_by_label("Response body");
-            body.and_then(|b| b.value()).is_some_and(|text| text.contains(words))
+            body.and_then(|b| b.value()).is_some_and(|text| text.replace('\n', "").contains(words))
         });
     }
     fn click(&mut self, name: &str) {
@@ -204,7 +205,7 @@ impl Tern {
 
 #[test]
 fn sends_a_first_request_with_no_setup_and_remembers_it() {
-    let mut t = Tern::start();
+    let mut t = TriCurlAtops::start();
     t.sees("Send a request");
     t.shot("home");
     let server = t.server.clone();
@@ -240,7 +241,7 @@ fn sends_a_first_request_with_no_setup_and_remembers_it() {
 
 #[test]
 fn fills_variables_and_guards_a_protected_environment() {
-    let mut t = Tern::start();
+    let mut t = TriCurlAtops::start();
     t.new_request("{{base}}/v1/{{who}}");
     t.sees("base, who have no value.");
     t.send();
@@ -275,7 +276,7 @@ fn fills_variables_and_guards_a_protected_environment() {
 
 #[test]
 fn tidies_a_pasted_bearer_token() {
-    let mut t = Tern::start();
+    let mut t = TriCurlAtops::start();
     let server = t.server.clone();
     t.new_request(&format!("{server}/x"));
     t.click("Auth");
@@ -305,7 +306,7 @@ fn tidies_a_pasted_bearer_token() {
 
 #[test]
 fn keeps_edits_safe_while_nothing_is_drawn() {
-    let mut t = Tern::start();
+    let mut t = TriCurlAtops::start();
     t.new_request("one.test");
     let file = t.data("collection/requests/request.yaml");
     let disk = || fs::read_to_string(&file).unwrap();
@@ -331,7 +332,7 @@ fn keeps_edits_safe_while_nothing_is_drawn() {
 
 #[test]
 fn uses_a_workspace_only_when_asked_and_notices_edits_made_elsewhere() {
-    let mut t = Tern::start();
+    let mut t = TriCurlAtops::start();
     let folder = t.dir.path().join("my-api");
     fs::create_dir(&folder).unwrap();
     *t.dialog.borrow_mut() = Some(folder.clone());
@@ -340,7 +341,7 @@ fn uses_a_workspace_only_when_asked_and_notices_edits_made_elsewhere() {
     t.sees("my-api");
     t.new_request("one.test");
     let file = folder.join("requests/request.yaml");
-    let disk = |t: &mut Tern, words: &'static str| {
+    let disk = |t: &mut TriCurlAtops, words: &'static str| {
         let file = file.clone();
         t.until(words, move |_| fs::read_to_string(&file).unwrap().contains(words));
     };
@@ -379,7 +380,7 @@ fn uses_a_workspace_only_when_asked_and_notices_edits_made_elsewhere() {
 
 #[test]
 fn makes_a_new_request_from_a_copied_curl_command() {
-    let mut t = Tern::start();
+    let mut t = TriCurlAtops::start();
     let server = t.server.clone();
     t.click("Paste cURL");
     t.sees("There is no cURL command on the clipboard.");
@@ -411,7 +412,7 @@ fn makes_a_new_request_from_a_copied_curl_command() {
 
 #[test]
 fn takes_curl_in_and_out_and_organises_requests() {
-    let mut t = Tern::start();
+    let mut t = TriCurlAtops::start();
     let server = t.server.clone();
     t.new_request("");
     t.paste(&format!(
@@ -464,7 +465,7 @@ fn takes_curl_in_and_out_and_organises_requests() {
 
 #[test]
 fn drags_a_request_into_a_folder_and_closes_the_folder() {
-    let mut t = Tern::start();
+    let mut t = TriCurlAtops::start();
     t.new_request("a.test/one");
     t.click("Back to Requests/History");
     t.click("Collection options");
@@ -492,14 +493,15 @@ fn drags_a_request_into_a_folder_and_closes_the_folder() {
 
 #[test]
 fn goes_back_to_the_lists_with_one_click_from_anywhere() {
-    let mut t = Tern::start();
+    let mut t = TriCurlAtops::start();
     let server = t.server.clone();
     t.new_request(&format!("{server}/one"));
     assert!(t.window.query_by_label("Filter requests").is_none(), "a request has the whole window");
     t.send();
     t.sees("200 OK");
     t.fill("Request name", "First");
-    let lists = |t: &Tern| t.window.query_by_label("Filter requests").is_some() && t.window.query_by_label("Search history").is_some();
+    let lists =
+        |t: &TriCurlAtops| t.window.query_by_label("Filter requests").is_some() && t.window.query_by_label("Search history").is_some();
     // Nothing is lost by leaving straight after typing.
     t.click("Back to Requests/History");
     assert!(lists(&t));
@@ -533,7 +535,7 @@ fn goes_back_to_the_lists_with_one_click_from_anywhere() {
 
 #[test]
 fn imports_openapi_then_goes_to_a_request_from_the_keyboard() {
-    let mut t = Tern::start();
+    let mut t = TriCurlAtops::start();
     let file = t.dir.path().join("api.yaml");
     let paths = "  /items: { get: { summary: List items, tags: [Items] }, post: { summary: Add item, tags: [Items] } }";
     fs::write(&file, format!("openapi: 3.0.0\ninfo: {{ title: Shop }}\nservers: [{{ url: 'http://{}' }}]\npaths:\n{paths}\n", t.server))
@@ -556,7 +558,7 @@ fn imports_openapi_then_goes_to_a_request_from_the_keyboard() {
 
 #[test]
 fn explains_a_failure_cancels_and_keeps_history() {
-    let mut t = Tern::start();
+    let mut t = TriCurlAtops::start();
     let server = t.server.clone();
     t.new_request("127.0.0.1:1/x");
     t.send();
@@ -571,7 +573,7 @@ fn explains_a_failure_cancels_and_keeps_history() {
     t.send();
     t.sees("200 OK");
 
-    let rows = |t: &Tern| t.window.query_all(By::new().label_contains("GET http")).count();
+    let rows = |t: &TriCurlAtops| t.window.query_all(By::new().label_contains("GET http")).count();
     t.ctrl(Key::H);
     assert_eq!(rows(&t), 2);
     t.fill("Search history", "200");
@@ -604,7 +606,7 @@ fn explains_a_failure_cancels_and_keeps_history() {
 
 #[test]
 fn stays_quick_with_a_large_response_and_finds_text_in_it() {
-    let mut t = Tern::start();
+    let mut t = TriCurlAtops::start();
     let server = t.server.clone();
     t.new_request(&format!("{server}/big"));
     t.send();
@@ -625,7 +627,7 @@ fn stays_quick_with_a_large_response_and_finds_text_in_it() {
 
 #[test]
 fn starts_from_a_pasted_command_and_handles_an_untrusted_certificate() {
-    let mut t = Tern::start();
+    let mut t = TriCurlAtops::start();
     let server = serve_tls(|stream| handle(stream)).address;
     t.paste(&format!("curl https://{server}/text"));
     assert_eq!(t.field("URL"), format!("https://{server}/text"));
@@ -643,7 +645,7 @@ fn starts_from_a_pasted_command_and_handles_an_untrusted_certificate() {
 
 #[test]
 fn sets_folder_auth_and_every_kind_of_body() {
-    let mut t = Tern::start();
+    let mut t = TriCurlAtops::start();
     let server = t.server.clone();
     t.click("Collection options");
     t.click("Shared auth and headers");

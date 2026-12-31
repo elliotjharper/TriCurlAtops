@@ -14,7 +14,7 @@ use std::{
 use common::{listen, read_request, reply, serve, serve_tls};
 use serde_json::Value;
 use tempfile::TempDir;
-use tern::{
+use tricurlatops::{
     http::{Cancel, DISPLAY_LIMIT_BYTES},
     model::{Auth, Body, BodyView, Environment, Environments, Failure, KeyPlace, Outcome, Pair, RequestDefinition, Response, Stage},
     service::Service,
@@ -41,7 +41,7 @@ impl Bench {
     fn get(&self, path: &str) -> Outcome {
         self.send(&request("GET", &format!("{}{path}", self.base)))
     }
-    fn set(&mut self, change: impl FnOnce(&mut tern::model::Settings)) {
+    fn set(&mut self, change: impl FnOnce(&mut tricurlatops::model::Settings)) {
         self.service.settings.update(change).unwrap();
     }
 }

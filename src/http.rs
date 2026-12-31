@@ -83,7 +83,7 @@ pub struct HttpFailure {
     pub sent: Sent,
 }
 
-/// A failure that Tern words itself. It travels inside an io::Error.
+/// A failure that TriCurlAtops words itself. It travels inside an io::Error.
 #[derive(Debug)]
 struct Fault(&'static str, String);
 
@@ -625,7 +625,7 @@ impl<R: Read> Read for Incoming<R> {
     }
 }
 
-/// Undoes each Content-Encoding, last one first. Encodings that Tern does not know are left as they are.
+/// Undoes each Content-Encoding, last one first. Encodings that TriCurlAtops does not know are left as they are.
 fn decoded<'a>(mut body: Box<dyn Read + 'a>, encodings: &str) -> io::Result<Box<dyn Read + 'a>> {
     for encoding in encodings.split(',').rev() {
         let mut start = [0; 2];
@@ -848,7 +848,7 @@ fn exchange(prepared: Prepared, options: &Options, url: &mut Url, stage: &mut St
                 wire.push((name.into(), value));
             }
         };
-        add("User-Agent", "Tern".into());
+        add("User-Agent", "TriCurlAtops".into());
         add("Accept", "*/*".into());
         add("Accept-Encoding", "gzip, deflate, br, zstd".into());
         if let Some(kind) = payload.as_ref().and_then(|p| p.content_type.clone()) {

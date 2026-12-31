@@ -678,7 +678,7 @@ impl App {
                     at: 0,
                     stage: Stage::Prepare,
                     code: "INTERNAL".into(),
-                    message: "Tern failed while sending this request. This is a bug in Tern.".into(),
+                    message: "TriCurlAtops failed while sending this request. This is a bug in TriCurlAtops.".into(),
                     host: String::new(),
                     missing: vec![],
                     sent: None,
@@ -866,11 +866,11 @@ impl App {
 
     fn header(&mut self, ui: &mut Ui, acts: &mut Acts) {
         let look = look(ui);
-        let frame = Frame::new().fill(look.cap).inner_margin(Margin::symmetric(12, 8));
+        let frame = Frame::new().fill(look.bar).inner_margin(Margin::symmetric(12, 8));
         SidePanel::top("header").frame(frame).show_separator_line(false).show(ui, |ui| {
             let widgets = &mut ui.visuals_mut().widgets;
             for state in [&mut widgets.inactive, &mut widgets.hovered, &mut widgets.active, &mut widgets.open] {
-                state.weak_bg_fill = theme::CAP_HOVER;
+                state.weak_bg_fill = theme::BAR_HOVER;
                 state.bg_stroke = Stroke::NONE;
             }
             widgets.active.bg_stroke = Stroke::new(2.0, Color32::WHITE);
@@ -978,7 +978,7 @@ impl App {
                 });
             }
             let active = bar.hovered() || bar.dragged();
-            let stroke = if active { Stroke::new(3.0, look.bill) } else { Stroke::new(1.0, look.line) };
+            let stroke = if active { Stroke::new(3.0, look.accent) } else { Stroke::new(1.0, look.line) };
             ui.painter().vline(right.left(), whole.y_range(), stroke);
         } else {
             ui.painter().hline(whole.x_range(), right.top(), Stroke::new(1.0, look.line));
@@ -995,7 +995,7 @@ impl App {
             return;
         };
         ctx.request_repaint_after(left);
-        let fill = if notice.bad { theme::ALARM } else { theme::of(ctx.global_style().visuals.dark_mode).cap };
+        let fill = if notice.bad { theme::ALARM } else { theme::of(ctx.global_style().visuals.dark_mode).bar };
         let mut dismissed = false;
         Area::new(Id::unique("toast")).order(Order::Tooltip).anchor(Align2::CENTER_BOTTOM, vec2(0.0, -18.0)).show(ctx, |ui| {
             let frame = Frame::new().fill(fill).corner_radius(8).inner_margin(Margin::symmetric(16, 9)).shadow(ui.visuals().popup_shadow);

@@ -1,8 +1,8 @@
-# Proposal: Tern
+# Proposal: TriCurlAtops
 
 ## Summary
 
-Tern is a desktop REST client for one person.
+TriCurlAtops is a desktop REST client for one person.
 It opens fast, needs no account, and keeps every request as a readable file on this computer.
 
 One loop matters most: **type a URL, send it, read the answer, change it, send it again.**
@@ -21,7 +21,7 @@ Three things then get in the way of someone who only wants to call an API:
 
 1. **No setup.** The first request needs no decisions.
 2. **Nothing to save.** Edits are written as you type.
-3. **All data is local.** Tern makes no network call that you did not ask for.
+3. **All data is local.** TriCurlAtops makes no network call that you did not ask for.
 4. **Show what will be sent.** A variable with no value is named before sending, and the exact request is shown after.
 5. **Every failure names the step that broke.**
 6. **The keyboard is enough** for the whole loop.
@@ -65,7 +65,7 @@ Three things then get in the way of someone who only wants to call an API:
 | Measure | Target | How it is checked |
 |---|---|---|
 | Cold start to a usable window | Under 2 seconds | Measured by hand on the release build |
-| Time that Tern adds to a request | Under 20 ms at the median | Test against a local server |
+| Time that TriCurlAtops adds to a request | Under 20 ms at the median | Test against a local server |
 | Listing 1,000 requests | Under 1 second | Test on a real disk |
 | Scrolling a large JSON response | Under 50 ms a frame | Window test with about 3 MB |
 
@@ -73,7 +73,7 @@ Three things then get in the way of someone who only wants to call an API:
 
 | Risk | Response |
 |---|---|
-| A good free tool already does this | Use Tern for two weeks. If you go back to another tool, write down why. |
+| A good free tool already does this | Use TriCurlAtops for two weeks. If you go back to another tool, write down why. |
 | egui is young, and its interface changes between versions | Keep to one version, and update it on purpose |
-| Tern has its own HTTP code, so it can have its own bugs | Test it against real servers. When a reply looks wrong, compare it with cURL. |
+| TriCurlAtops has its own HTTP code, so it can have its own bugs | Test it against real servers. When a reply looks wrong, compare it with cURL. |
 | Scope creeps towards a platform | The "Out" list changes only through a recorded [decision](decisions.md) |

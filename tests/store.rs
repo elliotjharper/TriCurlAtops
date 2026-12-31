@@ -1,7 +1,7 @@
 use std::{fs, path::Path, rc::Rc, time::Instant};
 
 use tempfile::TempDir;
-use tern::{
+use tricurlatops::{
     model::{Auth, Body, Environment, Environments, FolderSettings, Pair, RequestDefinition, ThemeChoice},
     settings::SettingsFile,
     store::{Saved, Store, Trash},
@@ -68,7 +68,7 @@ fn reads_files_from_the_electron_version() {
     fs::write(dir.path().join("requests/old.yaml"), text).unwrap();
     let (mut definition, version) = store.read("old.yaml").unwrap();
     assert_eq!(definition.headers, [Pair::new("N", "12")]);
-    assert!(matches!(&definition.auth, Auth::ApiKey { place: tern::model::KeyPlace::Query, .. }));
+    assert!(matches!(&definition.auth, Auth::ApiKey { place: tricurlatops::model::KeyPlace::Query, .. }));
     assert!(matches!(&definition.body, Body::Multipart { fields } if fields[0].file));
     definition.url = "y".into();
     assert!(
@@ -157,7 +157,7 @@ fn adds_edits_and_removes_environments() {
 #[test]
 fn refuses_a_workspace_from_a_newer_version() {
     let dir = tempfile::tempdir().unwrap();
-    fs::write(dir.path().join("tern.yaml"), "version: 2\n").unwrap();
+    fs::write(dir.path().join("tricurlatops.yaml"), "version: 2\n").unwrap();
     assert!(Store::open(dir.path(), trash()).err().unwrap().contains("newer version"));
 }
 

@@ -150,9 +150,9 @@ pub struct Store {
 
 impl Store {
     pub fn open(root: &Path, trash: Trash) -> Res<Self> {
-        let marker = root.join("tern.yaml");
+        let marker = root.join("tricurlatops.yaml");
         if marker.exists() && read::<Marker>(&marker)?.version > FORMAT_VERSION {
-            return Err("This workspace was saved by a newer version of Tern.".into());
+            return Err("This workspace was saved by a newer version of TriCurlAtops.".into());
         }
         for folder in ["requests", "environments"] {
             let folder = root.join(folder);
@@ -358,7 +358,7 @@ impl Store {
     }
 
     pub fn environments(&self) -> Res<Environments> {
-        let shared = read::<Marker>(&self.root.join("tern.yaml"))?.variables;
+        let shared = read::<Marker>(&self.root.join("tricurlatops.yaml"))?.variables;
         let folder = self.root.join("environments");
         let mut ids: Vec<String> = fs::read_dir(&folder)
             .map_err(at(&folder))?
@@ -382,7 +382,7 @@ impl Store {
     pub fn save_environments(&self, value: &Environments) -> Res<Environments> {
         // Reading first makes sure that a damaged file is never mistaken for a removed one.
         let before: Vec<String> = self.environments()?.list.into_iter().map(|e| e.id).collect();
-        let file = self.root.join("tern.yaml");
+        let file = self.root.join("tricurlatops.yaml");
         let marker = Marker { variables: value.shared.clone(), ..read(&file)? };
         write_file(&file, &to_yaml(&marker)?)?;
 

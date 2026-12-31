@@ -239,7 +239,7 @@ impl App {
         match &parsed {
             Some(Err(error)) => {
                 let words = if curl::looks_like(text) { error } else { "Paste a command that starts with curl." };
-                ui.label(RichText::new(words).color(look(ui).bill));
+                ui.label(RichText::new(words).color(look(ui).accent));
             }
             Some(Ok((request, left_out))) => {
                 ui.horizontal_wrapped(|ui| {
@@ -252,7 +252,7 @@ impl App {
             None => {}
         }
         if !warnings.is_empty() {
-            ui.label(RichText::new("Not converted").font(strong(14.0)).color(look(ui).bill));
+            ui.label(RichText::new("Not converted").font(strong(14.0)).color(look(ui).accent));
             ScrollArea::vertical().id_salt("warnings").max_height(160.0).auto_shrink([false, true]).show(ui, |ui| {
                 for warning in warnings {
                     ui.add(Label::new(warning).wrap());
@@ -309,7 +309,7 @@ impl App {
                 let (rect, response) = ui.allocate_exact_size(vec2(ui.available_width(), 34.0), Sense::click());
                 response.widget_info(|| WidgetInfo::selected(Role::ListBoxOption, true, at == *index, title));
                 if at == *index || response.hovered() {
-                    ui.painter().rect_filled(rect, 6.0, look.wing);
+                    ui.painter().rect_filled(rect, 6.0, look.panel);
                 }
                 if at == *index && step != 0 {
                     response.scroll_to_me(None);

@@ -200,10 +200,10 @@ impl Response {
 
 fn summary(ui: &mut Ui, response: &Response, settings: &Settings) {
     let look = look(ui);
-    strip(ui, look.wing, Margin::symmetric(16, 10), |ui| {
+    strip(ui, look.panel, Margin::symmetric(16, 10), |ui| {
         ui.horizontal_wrapped(|ui| {
             ui.spacing_mut().item_spacing = vec2(18.0, 4.0);
-            let color = if response.status >= 400 { look.bill } else { look.ink };
+            let color = if response.status >= 400 { look.accent } else { look.ink };
             let status = format!("{} {}", response.status, response.status_text);
             ui.label(RichText::new(status.trim()).font(strong(24.0)).color(color));
             ui.label(time(response.timing.total));
@@ -242,9 +242,9 @@ fn show_failure(ui: &mut Ui, failure: &Failure, retry: fn(&mut App), acts: &mut 
                     let (fill, ink, state) = if *at < stage {
                         (look.ink, look.bg, "Done")
                     } else if *at == stage {
-                        (look.bill, look.on_bill, "Failed")
+                        (look.accent, look.on_accent, "Failed")
                     } else {
-                        (look.wing, look.quiet, "Not run")
+                        (look.panel, look.quiet, "Not run")
                     };
                     let min = rect.min + vec2(index as f32 * (width + gap), 0.0);
                     let cell = Rect::from_min_size(min, vec2(width, 52.0));
@@ -333,13 +333,13 @@ fn timing(ui: &mut Ui, response: &Response) {
             });
             let width = (ui.available_width() - 78.0).max(20.0);
             let (track, _) = ui.allocate_exact_size(vec2(width, 20.0), eframe::egui::Sense::hover());
-            ui.painter().rect_filled(track, 4.0, look.wing);
+            ui.painter().rect_filled(track, 4.0, look.panel);
             let left = track.left() + track.width() * (before / whole) as f32;
             let right = (left + (track.width() * (ms / whole) as f32).max(2.0)).min(track.right());
             ui.painter().rect_filled(
                 Rect::from_min_max(pos2(left.min(right - 2.0), track.top()), pos2(right, track.bottom())),
                 3.0,
-                look.bill,
+                look.accent,
             );
             ui.label(time(ms));
         });
@@ -366,7 +366,7 @@ fn sent(ui: &mut Ui, response: &Response) {
     header_table(ui, &sent.headers);
     if !sent.body.is_empty() {
         ui.add_space(10.0);
-        Frame::new().fill(look.wing).corner_radius(6).inner_margin(12).show(ui, |ui| {
+        Frame::new().fill(look.panel).corner_radius(6).inner_margin(12).show(ui, |ui| {
             ui.set_width(ui.available_width());
             ui.add(Label::new(RichText::new(&sent.body).font(mono(13.5))).selectable(true).wrap());
         });

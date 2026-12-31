@@ -1,7 +1,7 @@
-# Tern
+# TriCurlAtops
 
-Tern is a local-first desktop REST client for one person, in the same family as Insomnia and Yaak.
-A tern flies out and comes back, which is what a request does.
+TriCurlAtops is a local-first desktop REST client for one person, in the same family as Insomnia and Yaak.
+The name is a triceratops with cURL in the middle.
 
 There is no account, no setup and no Save button.
 All data stays on this computer, and credentials are stored as plain text.
@@ -17,7 +17,7 @@ It was last built with Rust 1.101.
 cargo build --release
 ```
 
-This makes one file, `target/release/tern.exe`, which needs no installer.
+This makes one file, `target/release/tricurlatops.exe`, which needs no installer.
 Copy it anywhere and run it.
 It is not signed, so Windows may ask you to confirm.
 
@@ -31,9 +31,9 @@ It is not signed, so Windows may ask you to confirm.
 | `cargo fmt` | Formats the code |
 
 `cargo run` and the release build use the same data.
-Set `TERN_DATA_DIR` to a folder to keep them apart.
+Set `TRICURLATOPS_DATA_DIR` to a folder to keep them apart.
 
-To have the window tests save pictures of each screen in `target/tmp/shots`, set `TERN_SHOTS=1` and run
+To have the window tests save pictures of each screen in `target/tmp/shots`, set `TRICURLATOPS_SHOTS=1` and run
 `cargo test --test window -- --test-threads=1`.
 
 ## Documentation
@@ -52,4 +52,4 @@ Start with the proposal.
 
 ## Licence
 
-Tern is under the [MIT licence](LICENSE).
+TriCurlAtops is under the [MIT licence](LICENSE).

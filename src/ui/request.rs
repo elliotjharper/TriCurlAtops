@@ -291,7 +291,7 @@ pub fn title(ui: &mut Ui, view: &mut RequestView) -> bool {
             changed = response.changed();
             if response.hovered() || response.has_focus() {
                 let line = Rect::from_min_max(response.rect.left_bottom() - vec2(0.0, 1.0), response.rect.right_bottom());
-                ui.painter().rect_filled(line, 0.0, if response.has_focus() { look.bill } else { look.line });
+                ui.painter().rect_filled(line, 0.0, if response.has_focus() { look.accent } else { look.line });
             }
         });
     });

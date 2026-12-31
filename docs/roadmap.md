@@ -1,6 +1,6 @@
 # Roadmap
 
-Tern is built and usable.
+TriCurlAtops is built and usable.
 What comes next should be decided by using it.
 
 ## Now

@@ -12,7 +12,7 @@ use eframe::{
     egui::{IconData, ViewportBuilder},
 };
 use raw_window_handle::{DisplayHandle, HandleError, HasDisplayHandle, HasWindowHandle, RawDisplayHandle, RawWindowHandle, WindowHandle};
-use tern::{
+use tricurlatops::{
     model::Res,
     service::Service,
     store::at,
@@ -52,17 +52,17 @@ fn host(cc: &eframe::CreationContext) -> Host {
 }
 
 fn data_dir() -> Res<PathBuf> {
-    if let Some(folder) = std::env::var_os("TERN_DATA_DIR") {
+    if let Some(folder) = std::env::var_os("TRICURLATOPS_DATA_DIR") {
         return Ok(folder.into());
     }
     let base = std::env::var_os("APPDATA").ok_or("Windows did not say where app data goes.")?;
-    Ok(Path::new(&base).join("Tern"))
+    Ok(Path::new(&base).join("TriCurlAtops"))
 }
 
 #[cfg(windows)]
 fn focus_other_window() {
     use windows_sys::Win32::UI::WindowsAndMessaging::{FindWindowW, IsIconic, SW_RESTORE, SetForegroundWindow, ShowWindow};
-    let title: Vec<u16> = "Tern\0".encode_utf16().collect();
+    let title: Vec<u16> = "TriCurlAtops\0".encode_utf16().collect();
     // SAFETY: the title ends with a zero, and the other calls accept any window handle.
     unsafe {
         let window = FindWindowW(std::ptr::null(), title.as_ptr());
@@ -87,7 +87,7 @@ fn run() -> Res<()> {
     let data = data_dir()?;
     fs::create_dir_all(&data).map_err(at(&data))?;
     // Two copies would overwrite each other's settings, so the second one only shows the first.
-    let lock_file = data.join("tern.lock");
+    let lock_file = data.join("tricurlatops.lock");
     let lock = File::create(&lock_file).map_err(at(&lock_file))?;
     match lock.try_lock() {
         Ok(()) => {}
@@ -99,16 +99,17 @@ fn run() -> Res<()> {
     }
     let service = Service::open(&data, Rc::new(|path| trash::delete(path).map_err(|e| e.to_string())))?;
     let viewport = ViewportBuilder::default()
-        .with_title("Tern")
+        .with_title("TriCurlAtops")
         .with_inner_size([1280.0, 800.0])
         .with_min_inner_size([760.0, 480.0])
         .with_icon(icon());
     let options = NativeOptions { viewport, ..Default::default() };
-    eframe::run_native("Tern", options, Box::new(|cc| Ok(Box::new(App::new(&cc.egui_ctx, service, host(cc)))))).map_err(|e| e.to_string())
+    eframe::run_native("TriCurlAtops", options, Box::new(|cc| Ok(Box::new(App::new(&cc.egui_ctx, service, host(cc))))))
+        .map_err(|e| e.to_string())
 }
 
 fn main() -> ExitCode {
     let Err(error) = run() else { return ExitCode::SUCCESS };
-    rfd::MessageDialog::new().set_level(rfd::MessageLevel::Error).set_title("Tern could not start").set_description(error).show();
+    rfd::MessageDialog::new().set_level(rfd::MessageLevel::Error).set_title("TriCurlAtops could not start").set_description(error).show();
     ExitCode::FAILURE
 }

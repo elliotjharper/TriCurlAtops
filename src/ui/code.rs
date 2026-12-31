@@ -87,7 +87,7 @@ pub fn editor(ui: &mut Ui, text: &mut String, is_json: bool) -> bool {
             .layouter(&mut layouter);
         changed = ui.add(edit).accessible_name("Body text").changed();
     });
-    let edge = if ui.memory(|m| m.has_focus(id)) { Stroke::new(2.0, look.bill) } else { Stroke::new(1.0, look.edge) };
+    let edge = if ui.memory(|m| m.has_focus(id)) { Stroke::new(2.0, look.accent) } else { Stroke::new(1.0, look.edge) };
     ui.painter().rect_stroke(rect, 6.0, edge, egui::StrokeKind::Inside);
     changed
 }
@@ -344,7 +344,7 @@ impl CodeView {
                     let size = find.query.len();
                     let from = find.matches.partition_point(|at| at + size <= start);
                     for (index, at) in find.matches.iter().enumerate().skip(from).take_while(|(_, at)| **at < end) {
-                        mark(*at..at + size, if index == find.at { look.bill.gamma_multiply(0.45) } else { look.select });
+                        mark(*at..at + size, if index == find.at { look.accent.gamma_multiply(0.45) } else { look.select });
                     }
                 }
                 mark(selection.clone(), look.select);
@@ -379,7 +379,7 @@ impl CodeView {
                 }
             });
         });
-        let edge = if ui.memory(|m| m.has_focus(id)) { Stroke::new(2.0, look.bill) } else { Stroke::new(1.0, look.line) };
+        let edge = if ui.memory(|m| m.has_focus(id)) { Stroke::new(2.0, look.accent) } else { Stroke::new(1.0, look.line) };
         ui.painter().rect_stroke(outer, 6.0, edge, egui::StrokeKind::Inside);
     }
 

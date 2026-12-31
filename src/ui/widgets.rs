@@ -30,7 +30,7 @@ pub fn button_if(ui: &mut Ui, enabled: bool, words: &str) -> bool {
 }
 pub fn primary(ui: &mut Ui, enabled: bool, words: &str) -> Response {
     let look = look(ui);
-    let button = Button::new(RichText::new(words).color(look.on_bill)).fill(look.bill).stroke(Stroke::new(1.0, look.bill));
+    let button = Button::new(RichText::new(words).color(look.on_accent)).fill(look.accent).stroke(Stroke::new(1.0, look.accent));
     ui.add_enabled(enabled, button.min_size(vec2(84.0, 32.0)))
 }
 
@@ -55,7 +55,7 @@ pub fn icon_button(ui: &mut Ui, icon: Icon, name: &str, enabled: bool, visible: 
             look.quiet
         };
         if response.has_focus() {
-            ui.painter().rect_stroke(rect, 5.0, Stroke::new(2.0, look.bill), eframe::egui::StrokeKind::Inside);
+            ui.painter().rect_stroke(rect, 5.0, Stroke::new(2.0, look.accent), eframe::egui::StrokeKind::Inside);
         }
         let center = rect.center();
         match icon {
@@ -104,7 +104,7 @@ impl Field<'_> {
     pub fn show(self, ui: &mut Ui, value: &mut String) -> Response {
         let look = look(ui);
         let id = self.id(ui);
-        let edge = if ui.memory(|m| m.has_focus(id)) { Stroke::new(2.0, look.bill) } else { Stroke::new(1.0, look.edge) };
+        let edge = if ui.memory(|m| m.has_focus(id)) { Stroke::new(2.0, look.accent) } else { Stroke::new(1.0, look.edge) };
         let font = if self.mono { mono(13.5) } else { text(14.0) };
         let edit = if self.rows == 1 { TextEdit::singleline(value) } else { TextEdit::multiline(value).desired_rows(self.rows) };
         let hint = RichText::new(self.hint).font(font.clone()).color(look.quiet);
@@ -145,7 +145,7 @@ pub fn choice<T: PartialEq + Clone>(ui: &mut Ui, name: &str, width: f32, options
 
 pub fn menu_item(ui: &mut Ui, words: &str, selected: bool, danger: bool) -> bool {
     let look = look(ui);
-    let color = if danger { look.bill } else { look.ink };
+    let color = if danger { look.accent } else { look.ink };
     let label = RichText::new(words).font(text(14.0)).color(color);
     ui.set_min_width(170.0);
     let fill = if selected { look.select } else { eframe::egui::Color32::TRANSPARENT };
@@ -156,7 +156,7 @@ pub fn menu_item(ui: &mut Ui, words: &str, selected: bool, danger: bool) -> bool
             state.bg_stroke = Stroke::NONE;
         }
         widgets.inactive.weak_bg_fill = fill;
-        widgets.hovered.weak_bg_fill = look.wing;
+        widgets.hovered.weak_bg_fill = look.panel;
         ui.with_layout(Layout::top_down_justified(Align::Min), |ui| clicked = ui.add(Button::new(label)).clicked());
     });
     if clicked {
@@ -201,7 +201,7 @@ pub fn tabs<T: PartialEq + Copy>(ui: &mut Ui, options: &[(T, &str, String)], act
             ui.painter().galley(count_at, count, look.quiet);
             if tab == active || response.has_focus() {
                 let line = Rect::from_min_max(pos2(rect.left(), rect.bottom() - 3.0), rect.max);
-                ui.painter().rect_filled(line, 0.0, if tab == active { look.bill } else { look.edge });
+                ui.painter().rect_filled(line, 0.0, if tab == active { look.accent } else { look.edge });
             }
             if response.clicked() {
                 *active = *tab;

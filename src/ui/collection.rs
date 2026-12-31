@@ -124,7 +124,7 @@ fn workspace_menu(ui: &mut Ui, name: &str, settings: &Settings, space: f32, acts
     let (rect, response) = ui.allocate_exact_size(vec2(width, 32.0), Sense::click());
     response.widget_info(|| WidgetInfo::labeled(Role::Button, true, name));
     let active = response.hovered() || response.has_focus();
-    let edge = if response.has_focus() { Stroke::new(2.0, look.bill) } else { Stroke::new(1.0, look.edge) };
+    let edge = if response.has_focus() { Stroke::new(2.0, look.accent) } else { Stroke::new(1.0, look.edge) };
     ui.painter().rect(rect, 6.0, if active { look.hover } else { look.bg }, edge, StrokeKind::Inside);
     let place = Rect::from_min_max(pos2(rect.left() + 10.0, rect.top()), pos2(rect.right() - 28.0, rect.bottom()));
     cut_text(ui, place, name, text(14.0), look.ink, Align2::LEFT_CENTER);
@@ -266,7 +266,7 @@ fn row(ui: &mut Ui, id: &str, name: &str, sense: Sense) -> Row {
         ui.painter().rect_filled(rect, 6.0, look.hover);
     }
     if response.has_focus() {
-        ui.painter().rect_stroke(rect, 6.0, Stroke::new(2.0, look.bill), StrokeKind::Inside);
+        ui.painter().rect_stroke(rect, 6.0, Stroke::new(2.0, look.accent), StrokeKind::Inside);
     }
     Row { rect, response }
 }
@@ -330,7 +330,7 @@ fn request_row(ui: &mut Ui, request: &RequestRow, depth: usize, busy: bool, acts
 fn problem_row(ui: &mut Ui, id: &str, message: &str, acts: &mut Acts) -> bool {
     let name = format!("Cannot read {id}");
     let Row { rect, response } = row(ui, id, &name, Sense::click());
-    cut_text(ui, rect.shrink2(vec2(12.0, 0.0)), &name, text(14.0), look(ui).bill, Align2::LEFT_CENTER);
+    cut_text(ui, rect.shrink2(vec2(12.0, 0.0)), &name, text(14.0), look(ui).accent, Align2::LEFT_CENTER);
     if response.on_hover_text(message).clicked() {
         let words = format!("{id}: {message}");
         acts.run(move |app| app.notify(words, true));

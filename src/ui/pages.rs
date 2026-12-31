@@ -224,7 +224,7 @@ pub fn settings(ui: &mut Ui, draft: &mut SettingsDraft, current: &Settings, acts
 
         ui.add_space(8.0);
         heading(ui, "Certificates", 18.0);
-        ui.label(quiet(ui, "Tern already trusts every certificate that this computer trusts."));
+        ui.label(quiet(ui, "TriCurlAtops already trusts every certificate that this computer trusts."));
         ui.horizontal(|ui| {
             ui.label("Extra CA certificate:");
             ui.label(if next.ca_file.is_empty() { RichText::new("none") } else { code(&next.ca_file) });
@@ -253,7 +253,7 @@ pub fn settings(ui: &mut Ui, draft: &mut SettingsDraft, current: &Settings, acts
         {
             next.history_days = days;
         }
-        small(ui, "Older entries are removed when Tern starts.");
+        small(ui, "Older entries are removed when TriCurlAtops starts.");
         if !next.recent_workspaces.is_empty() {
             ui.add_space(8.0);
             heading(ui, "Recent workspaces", 18.0);
@@ -400,7 +400,7 @@ fn history_row(ui: &mut Ui, row: &HistoryRow, acts: &mut Acts) {
         ui.painter().rect_filled(rect, 0.0, look.hover);
     }
     if response.has_focus() {
-        ui.painter().rect_stroke(rect, 0.0, Stroke::new(2.0, look.bill), eframe::egui::StrokeKind::Inside);
+        ui.painter().rect_stroke(rect, 0.0, Stroke::new(2.0, look.accent), eframe::egui::StrokeKind::Inside);
     }
     ui.painter().hline(rect.x_range(), rect.bottom(), Stroke::new(1.0, look.line));
     let cell = |left: f32, right: f32| Rect::from_min_max(pos2(left, rect.top()), pos2(right, rect.bottom()));
@@ -410,7 +410,7 @@ fn history_row(ui: &mut Ui, row: &HistoryRow, acts: &mut Acts) {
     request::method_label(ui, cell(l + 50.0, l + 112.0), &row.method);
     let time_at = r - environment - 58.0;
     cut_text(ui, cell(l + 116.0, time_at - 72.0), &row.url, text(14.0), look.ink, Align2::LEFT_CENTER);
-    let color = if row.status.is_none_or(|s| s >= 400) { look.bill } else { look.ink };
+    let color = if row.status.is_none_or(|s| s >= 400) { look.accent } else { look.ink };
     cut_text(ui, cell(time_at - 66.0, time_at - 6.0), &status, strong(14.0), color, Align2::LEFT_CENTER);
     let took = row.ms.map(|ms| time(ms as f64)).unwrap_or_default();
     cut_text(ui, cell(time_at, r - environment - 4.0), &took, text(14.0), look.quiet, Align2::LEFT_CENTER);
@@ -422,7 +422,7 @@ fn history_row(ui: &mut Ui, row: &HistoryRow, acts: &mut Acts) {
 }
 
 pub fn header_button(ui: &mut Ui, words: &str, hint: &str, selected: bool) -> bool {
-    let fill = if selected { super::theme::CAP_HOVER } else { eframe::egui::Color32::TRANSPARENT };
+    let fill = if selected { super::theme::BAR_HOVER } else { eframe::egui::Color32::TRANSPARENT };
     ui.scope(|ui| {
         ui.visuals_mut().widgets.inactive.weak_bg_fill = fill;
         ui.add(Button::new(RichText::new(words).color(eframe::egui::Color32::WHITE))).on_hover_text(hint).clicked()

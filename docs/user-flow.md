@@ -24,7 +24,7 @@ flowchart LR
 - The *Workspace* list above the workspace requests changes workspace. Other views do not show it.
 - *Back to Requests/History*, at the top left, comes back here with one click. It is hidden while you are here.
 - Every other view has the whole window. There is no side bar.
-- Tern starts here, and changing workspace stays here. A request opens only when you choose it.
+- TriCurlAtops starts here, and changing workspace stays here. A request opens only when you choose it.
 - Pasting a URL or a cURL command here starts a request from it.
 - *Paste cURL*, at the top middle of every view, makes a new request from a copied cURL command and opens it.
 
@@ -52,7 +52,7 @@ flowchart LR
 - `Ctrl+Enter` sends from anywhere, and `Esc` cancels.
 - Edits are written about a third of a second after you stop typing, and again on closing.
 - In a protected environment, methods other than GET, HEAD and OPTIONS ask first.
-- If the file also changed on disk, Tern asks which version to keep.
+- If the file also changed on disk, TriCurlAtops asks which version to keep.
 
 ## 5. Variables
 
