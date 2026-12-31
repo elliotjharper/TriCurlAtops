@@ -1,9 +1,9 @@
 mod code;
+mod collection;
 mod dialogs;
 mod pages;
 mod request;
 mod response;
-mod sidebar;
 mod theme;
 mod widgets;
 
@@ -36,9 +36,10 @@ use crate::{
     service::{Job, Service},
     store::{Saved, at, leaf},
 };
+use collection::Collection;
 pub use dialogs::Overlay;
-use pages::{EnvironmentsDraft, HistoryView, OpenEntry, SettingsDraft};
-use request::{Editor, RequestView};
+use pages::{EnvironmentsDraft, HomeView, OpenEntry, SettingsDraft};
+use request::{RequestView, Sending};
 use response::Panel;
 use theme::look;
 use widgets::{Icon, icon_button, menu_item};
@@ -70,14 +71,15 @@ pub struct Host {
     pub pick_folder: Pick,
     /// Asks where to save. It is given a file name to suggest.
     pub save_file: PickNamed,
+    /// The text on the clipboard, if it holds any.
+    pub clipboard: Box<dyn Fn() -> Option<String>>,
 }
 
 enum View {
-    Home,
+    Home(Box<HomeView>),
     Request(Box<RequestView>),
     Folder(String, FolderSettings),
     Environments(EnvironmentsDraft),
-    History(Box<HistoryView>),
     Settings(SettingsDraft),
 }
 
@@ -150,7 +152,7 @@ impl App {
             host,
             tree: Tree::default(),
             environments: Environments::default(),
-            view: View::Home,
+            view: View::Home(Box::default()),
             overlay: None,
             panels: HashMap::new(),
             pending: vec![],
@@ -200,15 +202,11 @@ impl App {
             pending.cancel.cancel();
         }
         self.panels.clear();
-        self.view = View::Home;
+        self.show_lists();
         self.save_at = None;
         self.tree = Tree::default();
         self.environments = Environments::default();
         self.reload();
-        let last = self.service.settings.current.last_request.get(&self.service.key()).cloned();
-        if let Some(id) = last.filter(|id| self.exists(id)) {
-            self.open(&id);
-        }
     }
 
     fn reload(&mut self) {
@@ -220,10 +218,6 @@ impl App {
         if let Some(environments) = self.told(environments) {
             self.environments = environments;
         }
-    }
-
-    fn exists(&self, id: &str) -> bool {
-        self.tree.requests.iter().any(|r| r.id == id)
     }
 
     fn active(&self) -> String {
@@ -266,7 +260,7 @@ impl App {
             },
             View::Folder(id, settings) => store.write_folder(id, settings),
             View::Environments(_) => store.save_environments(&self.environments).map(|_| ()),
-            View::Home | View::History(_) | View::Settings(_) => Ok(()),
+            View::Home(_) | View::Settings(_) => Ok(()),
         };
         match result {
             Ok(()) => {
@@ -328,7 +322,7 @@ impl App {
             View::Request(view) => {
                 let id = view.id.clone();
                 if !self.tree.requests.iter().any(|r| r.id == id) {
-                    self.view = View::Home;
+                    self.show_lists();
                     return;
                 }
                 if let Ok((definition, version)) = self.service.store.read(&id)
@@ -341,7 +335,7 @@ impl App {
             }
             View::Folder(id, settings) => match self.service.store.read_folder(id) {
                 Ok(read) if self.tree.folders.contains(id) || id.is_empty() => *settings = read,
-                _ => self.view = View::Home,
+                _ => self.show_lists(),
             },
             _ => {}
         }
@@ -353,8 +347,6 @@ impl App {
         let read = self.service.store.read(id);
         if let Some((definition, version)) = self.told(read) {
             self.view = View::Request(Box::new(RequestView::new(id, definition, version)));
-            let key = self.service.key();
-            self.change(|s| drop(s.last_request.insert(key, id.into())));
         }
     }
 
@@ -386,11 +378,19 @@ impl App {
         }
     }
 
-    fn show_history(&mut self) {
-        if self.flush() && !matches!(self.view, View::History(_)) {
-            self.view = View::History(Box::default());
-            self.read_history();
+    /// Goes to the lists. A search in the history is kept when coming back from one of its entries.
+    fn go_home(&mut self) {
+        if let View::Home(view) = &mut self.view {
+            view.entry = None;
+        } else if self.flush() {
+            self.show_lists();
         }
+    }
+
+    /// Replaces the open view with the lists, without saving it.
+    fn show_lists(&mut self) {
+        self.view = View::Home(Box::default());
+        self.read_history();
     }
 
     fn open_workspace(&mut self, folder: Option<&str>) {
@@ -502,7 +502,7 @@ impl App {
         if self.told(removed).is_some() {
             if open {
                 self.save_at = None;
-                self.view = View::Home;
+                self.show_lists();
             }
             self.panels.retain(|other, _| !within(other, id));
             self.reload();
@@ -525,6 +525,7 @@ impl App {
             let created = app.service.store.create_folder(&parent, &name);
             if app.told(created).is_some() {
                 app.reload();
+                app.go_home();
             }
         }));
     }
@@ -567,6 +568,20 @@ impl App {
         }
     }
 
+    /// Makes a new request in the open workspace from a cURL command on the clipboard, and opens it.
+    fn new_from_clipboard(&mut self) {
+        let Some(text) = (self.host.clipboard)().filter(|text| curl::looks_like(text)) else {
+            return self.notify("There is no cURL command on the clipboard.", true);
+        };
+        let parsed = curl::parse(&text);
+        let Some((definition, warnings)) = self.told(parsed) else { return };
+        self.notice = None;
+        self.create("", definition);
+        if !warnings.is_empty() {
+            self.notify(format!("Not converted: {}", warnings.join(", ")), false);
+        }
+    }
+
     fn copy(&mut self, text: String, notice: &str) {
         self.ctx.copy_text(text);
         self.notify(notice, false);
@@ -603,6 +618,7 @@ impl App {
             self.notify(format!("Imported {} requests", plan.requests.len()), false);
         }
         self.reload();
+        self.go_home();
     }
 
     fn pick_ca(&mut self) -> bool {
@@ -708,7 +724,7 @@ impl App {
     }
 
     fn resend(&mut self) {
-        let View::History(view) = &self.view else { return self.send(true) };
+        let View::Home(view) = &self.view else { return self.send(true) };
         let Some(entry) = &view.entry else { return };
         let (id, definition, active) = (entry.request_id.clone(), entry.definition.clone(), self.active());
         self.start(Target::Entry(entry.id), move |service, cancel| service.sending(id.as_deref(), &definition, &active, cancel));
@@ -730,7 +746,7 @@ impl App {
                     self.panels.insert(id, panel);
                 }
                 Target::Entry(id) => {
-                    if let View::History(view) = &mut self.view
+                    if let View::Home(view) = &mut self.view
                         && let Some(entry) = view.entry.as_mut().filter(|e| e.id == id)
                     {
                         entry.id = panel.outcome.history_id().unwrap_or(id);
@@ -746,7 +762,7 @@ impl App {
     // History
 
     fn read_history(&mut self) {
-        let View::History(view) = &mut self.view else { return };
+        let View::Home(view) = &mut self.view else { return };
         match self.service.history.list(&view.search) {
             Ok(rows) => view.rows = Some(rows),
             Err(error) => self.notify(error, true),
@@ -756,7 +772,7 @@ impl App {
     fn open_entry(&mut self, id: i64) {
         let read = self.service.history_entry(id);
         let Some(Some(found)) = self.told(read) else { return };
-        if let View::History(view) = &mut self.view {
+        if let View::Home(view) = &mut self.view {
             let mut panel = Panel::new(found.outcome);
             if let Some(old) = &view.entry {
                 panel.keep_view_of(&old.panel);
@@ -768,7 +784,7 @@ impl App {
     fn clear_history(&mut self) {
         let cleared = self.service.history.clear();
         self.told(cleared);
-        if let View::History(view) = &mut self.view {
+        if let View::Home(view) = &mut self.view {
             view.entry = None;
         }
         self.read_history();
@@ -790,7 +806,7 @@ impl App {
             add("Copy this request as cURL", "", Box::new(move |app| app.copy_curl(&id)));
         }
         add("Variables and environments", "Ctrl+E", Box::new(Self::show_environments));
-        add("History", "Ctrl+H", Box::new(Self::show_history));
+        add("All requests and history", "Ctrl+H", Box::new(Self::go_home));
         add("Settings", "Ctrl+,", Box::new(Self::show_settings));
         add("Use no environment", "Environment", Box::new(|app| app.activate("")));
         for environment in &self.environments.list {
@@ -822,13 +838,13 @@ impl App {
         } else if pressed(Key::E) {
             self.show_environments();
         } else if pressed(Key::H) {
-            self.show_history();
+            self.go_home();
         } else if pressed(Key::Comma) {
             self.show_settings();
         } else if pressed(Key::F) {
             match &mut self.view {
                 View::Request(view) => self.panels.get_mut(&view.id).into_iter().for_each(Panel::open_find),
-                View::History(view) => view.entry.iter_mut().for_each(|entry| entry.panel.open_find()),
+                View::Home(view) => view.entry.iter_mut().for_each(|entry| entry.panel.open_find()),
                 _ => {}
             }
         }
@@ -836,7 +852,7 @@ impl App {
             self.cancel();
         }
         // With no request open, pasting a URL or a cURL command starts one.
-        if matches!(self.view, View::Home) && ctx.memory(|m| m.focused().is_none()) {
+        if matches!(&self.view, View::Home(view) if view.entry.is_none()) && ctx.memory(|m| m.focused().is_none()) {
             let pasted =
                 ctx.input(|i| i.events.iter().find_map(|e| if let Event::Paste(text) = e { Some(text.trim().to_owned()) } else { None }));
             let Some(text) = pasted else { return };
@@ -859,10 +875,11 @@ impl App {
             }
             widgets.active.bg_stroke = Stroke::new(2.0, Color32::WHITE);
             ui.horizontal(|ui| {
-                ui.add_space(4.0);
-                ui.label(RichText::new("Tern").font(theme::strong(18.0)).color(Color32::WHITE));
-                self.workspace_menu(ui, acts);
-                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                let here = matches!(&self.view, View::Home(view) if view.entry.is_none());
+                if !here && pages::header_button(ui, "Back to Requests/History", "Ctrl+H", true) {
+                    acts.run(Self::go_home);
+                }
+                let right = ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                     self.environment_menu(ui, acts);
                     if pages::header_button(ui, "Settings", "Ctrl+,", matches!(self.view, View::Settings(_))) {
                         acts.run(Self::show_settings);
@@ -870,42 +887,17 @@ impl App {
                     if pages::header_button(ui, "Variables", "Ctrl+E", matches!(self.view, View::Environments(_))) {
                         acts.run(Self::show_environments);
                     }
-                    if pages::header_button(ui, "History", "Ctrl+H", matches!(self.view, View::History(_))) {
-                        acts.run(Self::show_history);
-                    }
-                    if pages::header_button(ui, "Go to…", "Ctrl+K", false) {
-                        acts.run(|app| app.overlay = Some(Overlay::palette()));
-                    }
                 });
-            });
-        });
-    }
-
-    fn workspace_menu(&self, ui: &mut Ui, acts: &mut Acts) {
-        let name = self.service.name();
-        let label = RichText::new(format!("{name}     ")).color(Color32::WHITE);
-        let button = ui.scope(|ui| {
-            ui.visuals_mut().widgets.inactive.weak_bg_fill = Color32::TRANSPARENT;
-            ui.button(label)
-        });
-        let response = button.inner.accessible_name(name);
-        widgets::arrow(ui, response.rect.right_center() - vec2(16.0, 0.0), true, Color32::WHITE);
-        Popup::menu(&response).show(|ui| {
-            // The header's own colours must not reach the menu.
-            ui.reset_style();
-            if menu_item(ui, "My requests", self.service.settings.current.workspace.is_none(), false) {
-                acts.run(|app| app.open_workspace(None));
-            }
-            for folder in &self.service.settings.current.recent_workspaces {
-                let selected = self.service.settings.current.workspace.as_ref() == Some(folder);
-                if menu_item(ui, folder, selected, false) {
-                    let folder = folder.clone();
-                    acts.run(move |app| app.open_workspace(Some(&folder)));
+                // In a narrow window the middle is taken, so the button moves left to clear the others.
+                let right = right.response.rect;
+                let size = vec2(100.0, 32.0);
+                let middle = ui.ctx().content_rect().center().x.min(right.left() - 8.0 - size.x / 2.0);
+                let place = Rect::from_center_size(egui::pos2(middle, right.center().y), size);
+                let paste = egui::Button::new(RichText::new("Paste cURL").color(Color32::WHITE));
+                if ui.put(place, paste).on_hover_text("Makes a new request from the cURL command you copied").clicked() {
+                    acts.run(Self::new_from_clipboard);
                 }
-            }
-            if menu_item(ui, "Open or create a workspace…", false, false) {
-                acts.run(Self::pick_workspace);
-            }
+            });
         });
     }
 
@@ -945,16 +937,18 @@ impl App {
         ui.spacing_mut().item_spacing.y = 4.0;
         ui.add_space(4.0);
         let mut changed = request::title(ui, view);
+        let since = self.pending.iter().find(|p| matches!(&p.target, Target::Request(id) if *id == view.id)).map(|p| p.since);
+        let sending = Sending { environments: &self.environments, active: &active, busy: since.is_some() };
+        changed |= request::address(ui, view, &sending, &mut self.focus_url, acts);
         let whole = ui.available_rect_before_wrap();
         let wide = ui.ctx().content_rect().width() >= 1080.0;
         let (left, right) =
             if wide { whole.split_left_right_at_fraction(self.split.clamp(0.25, 0.75)) } else { whole.split_top_bottom_at_fraction(0.5) };
-        let since = self.pending.iter().find(|p| matches!(&p.target, Target::Request(id) if *id == view.id)).map(|p| p.since);
         let id = view.id.clone();
-        let editor =
-            Editor { view, environments: &self.environments, active: &active, sending: since.is_some(), focus_url: &mut self.focus_url };
-        changed |= pane(ui, "request pane", left, |ui| editor.show(ui, acts));
+        changed |= pane(ui, "request pane", left, |ui| request::editor(ui, view, acts));
         pane(ui, "response pane", right, |ui| {
+            ui.spacing_mut().item_spacing.y = 0.0;
+            widgets::title_bar(ui, "Response");
             if let Some(since) = since {
                 response::waiting(ui, since);
             } else if let Some(panel) = self.panels.get_mut(&id) {
@@ -1038,22 +1032,6 @@ impl eframe::App for App {
 
         let mut acts = Acts::default();
         self.header(ui, &mut acts);
-        let width = if ctx.content_rect().width() >= 1080.0 { 270.0 } else { 240.0 };
-        let frame = Frame::new().fill(look(ui).wing).inner_margin(Margin::symmetric(8, 10));
-        SidePanel::left("sidebar").frame(frame).resizable(false).exact_size(width).show_separator_line(false).show(ui, |ui| {
-            sidebar::Sidebar {
-                tree: &self.tree,
-                selected: if let View::Request(view) = &self.view { Some(&view.id) } else { None },
-                busy: self
-                    .pending
-                    .iter()
-                    .filter_map(|p| if let Target::Request(id) = &p.target { Some(id.as_str()) } else { None })
-                    .collect(),
-                closed: &self.service.settings.current.closed_folders,
-                filter: &mut self.filter,
-            }
-            .show(ui, &mut acts);
-        });
         CentralPanel::no_frame().show(ui, |ui| {
             ui.painter().rect_filled(ui.max_rect(), 0.0, look(ui).bg);
             let active = self.active();
@@ -1063,19 +1041,26 @@ impl eframe::App for App {
                     self.request_page(ui, &mut acts);
                     false
                 }
-                View::Home => {
-                    pages::home(ui, &mut acts);
+                View::Home(view) => {
+                    if let Some(entry) = &mut view.entry {
+                        let resending = self.pending.iter().find(|p| p.target == Target::Entry(entry.id)).map(|p| p.since);
+                        let exists = |id: &str| self.tree.requests.iter().any(|r| r.id == id);
+                        pages::entry(ui, entry, exists, resending, settings, &mut acts);
+                    } else {
+                        let sending = |p| if let &Pending { target: Target::Request(ref id), .. } = p { Some(id.as_str()) } else { None };
+                        let collection = Collection {
+                            tree: &self.tree,
+                            busy: self.pending.iter().filter_map(sending).collect(),
+                            workspace: self.service.name(),
+                            settings,
+                            filter: &mut self.filter,
+                        };
+                        pages::home(ui, view, collection, &mut acts);
+                    }
                     false
                 }
                 View::Folder(id, value) => pages::folder(ui, id, value),
                 View::Environments(draft) => pages::environments(ui, draft, &mut self.environments, &active, &mut acts),
-                View::History(view) => {
-                    let id = view.entry.as_ref().map(|e| e.id);
-                    let resending = self.pending.iter().find(|p| matches!(p.target, Target::Entry(e) if Some(e) == id)).map(|p| p.since);
-                    let exists = |id: &str| self.tree.requests.iter().any(|r| r.id == id);
-                    pages::history(ui, view, exists, resending, settings, &mut acts);
-                    false
-                }
                 View::Settings(draft) => {
                     pages::settings(ui, draft, settings, &mut acts);
                     false

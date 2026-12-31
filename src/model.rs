@@ -82,6 +82,18 @@ impl Default for Pair {
     }
 }
 
+/// A query parameter that is switched off. The URL holds only the ones that are on.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct OffParam {
+    #[serde(default, deserialize_with = "text")]
+    pub name: String,
+    #[serde(default, deserialize_with = "text")]
+    pub value: String,
+    /// The place in the list of all parameters, counted from zero. A parameter without one goes last.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub position: Option<usize>,
+}
+
 impl Pair {
     pub fn new(name: impl Into<String>, value: impl Into<String>) -> Self {
         Self { name: name.into(), value: value.into(), enabled: true, file: false }
@@ -175,7 +187,7 @@ pub struct RequestDefinition {
     #[serde(default, deserialize_with = "text")]
     pub url: String,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub disabled_params: Vec<Pair>,
+    pub disabled_params: Vec<OffParam>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub headers: Vec<Pair>,
     #[serde(default, skip_serializing_if = "is_inherit")]
@@ -277,7 +289,6 @@ pub struct Settings {
     pub recent_workspaces: Vec<String>,
     /// The active environment id for each collection, keyed by folder path.
     pub active_environment: BTreeMap<String, String>,
-    pub last_request: BTreeMap<String, String>,
     /// Seconds to wait for response headers. Zero means no limit.
     pub timeout_seconds: f64,
     pub follow_redirects: bool,
@@ -298,7 +309,6 @@ impl Default for Settings {
             workspace: None,
             recent_workspaces: vec![],
             active_environment: BTreeMap::new(),
-            last_request: BTreeMap::new(),
             timeout_seconds: 60.0,
             follow_redirects: true,
             proxy: String::new(),

@@ -62,14 +62,17 @@ struct Tern {
     server: String,
     /// What the next file or folder dialog answers.
     dialog: Rc<RefCell<Option<PathBuf>>>,
+    clipboard: Rc<RefCell<Option<String>>>,
     window: Harness<'static, App>,
 }
 
-fn open(data: &Path, dialog: &Rc<RefCell<Option<PathBuf>>>) -> Harness<'static, App> {
+fn open(data: &Path, dialog: &Rc<RefCell<Option<PathBuf>>>, clipboard: &Rc<RefCell<Option<String>>>) -> Harness<'static, App> {
     let remove = |path: &Path| if path.is_dir() { fs::remove_dir_all(path) } else { fs::remove_file(path) }.map_err(|e| e.to_string());
     let service = Service::open(data, Rc::new(remove)).unwrap();
     let (a, b, c) = (dialog.clone(), dialog.clone(), dialog.clone());
+    let copied = clipboard.clone();
     let host = Host {
+        clipboard: Box::new(move || copied.borrow().clone()),
         pick_file: Box::new(move || a.borrow().clone()),
         pick_folder: Box::new(move || b.borrow().clone()),
         save_file: Box::new(move |_| c.borrow().clone()),
@@ -88,11 +91,12 @@ impl Tern {
     fn start() -> Self {
         let dir = tempfile::tempdir().unwrap();
         let dialog = Rc::default();
+        let clipboard = Rc::default();
         fs::create_dir(dir.path().join("data")).unwrap();
         fs::write(dir.path().join("data/settings.json"), r#"{"theme":"light"}"#).unwrap();
-        let window = open(&dir.path().join("data"), &dialog);
+        let window = open(&dir.path().join("data"), &dialog, &clipboard);
         let server = listen(|mut stream| handle(&mut stream)).to_string();
-        let mut tern = Self { dir, server, dialog, window };
+        let mut tern = Self { dir, server, dialog, clipboard, window };
         tern.settle();
         tern
     }
@@ -100,7 +104,7 @@ impl Tern {
     /// Closes the app and opens it again with the same data.
     fn restart(&mut self) {
         eframe::App::on_exit(self.window.state_mut(), None);
-        self.window = open(&self.data(""), &self.dialog);
+        self.window = open(&self.data(""), &self.dialog, &self.clipboard);
         self.settle();
     }
 
@@ -205,7 +209,7 @@ fn sends_a_first_request_with_no_setup_and_remembers_it() {
     t.shot("home");
     let server = t.server.clone();
     t.new_request(&format!("{server}/v1/items?a=1"));
-    t.sees(&format!("http://{server}/v1/items?a=1"));
+    assert!(!t.has("Sends to"), "the address is only in the URL field");
     t.fill("Parameter 2 name", "q");
     t.fill("Parameter 2 value", "x & y");
     assert_eq!(t.field("URL"), format!("{server}/v1/items?a=1&q=x%20%26%20y"));
@@ -213,14 +217,23 @@ fn sends_a_first_request_with_no_setup_and_remembers_it() {
     t.sees("200 OK");
     t.body_has("/v1/items?a=1&q=x%20%26%20y");
     t.shot("request");
+    let bottom = |name: &str| t.window.query_all_by_label(name).map(|n| n.rect().bottom()).reduce(f32::min).unwrap();
+    assert_eq!(bottom("Response"), bottom("Params"), "the lines under both sides meet");
     for tab in ["Timing", "Sent", "Headers"] {
         t.click(tab);
         t.shot(&format!("response-{}", tab.to_lowercase()));
     }
+    t.click("Use Parameter 1");
+    assert_eq!(t.field("URL"), format!("{server}/v1/items?q=x%20%26%20y"));
+    assert_eq!((t.field("Parameter 1 name"), t.field("Parameter 2 name")), ("a".into(), "q".into()));
+    t.shot("unticked");
     // Closing straight after typing must not lose the last edit.
     t.fill("Request name", "List items");
     t.restart();
+    assert!(t.window.query_by_label("URL").is_none(), "only the user opens a request");
+    t.click("List items");
     assert_eq!(t.field("Request name"), "List items");
+    assert_eq!((t.field("Parameter 1 name"), t.field("Parameter 2 name")), ("a".into(), "q".into()));
     let file = fs::read_to_string(t.data("collection/requests/request.yaml")).unwrap();
     assert!(file.contains("name: List items"), "{file}");
 }
@@ -245,6 +258,7 @@ fn fills_variables_and_guards_a_protected_environment() {
     t.fill("who, Production", "live");
     t.click("Protected");
     t.shot("environments");
+    t.click("Back to Requests/History");
     t.click("/v1/{{who}}");
     t.choose("Method", "POST");
     t.click("Send");
@@ -257,6 +271,36 @@ fn fills_variables_and_guards_a_protected_environment() {
     t.body_has("\"/v1/shared\"");
     let saved = fs::read_to_string(t.data("collection/environments/production.yaml")).unwrap();
     assert_eq!(saved, "name: Production\nprotected: true\nvariables:\n  who: live\n");
+}
+
+#[test]
+fn tidies_a_pasted_bearer_token() {
+    let mut t = Tern::start();
+    let server = t.server.clone();
+    t.new_request(&format!("{server}/x"));
+    t.click("Auth");
+    t.choose("Auth type", "Bearer token");
+    t.fill("Token", "old");
+    t.shot("token");
+    t.key(Modifiers::COMMAND, Key::A);
+    t.paste("bearer first");
+    assert_eq!(t.field("Token"), "first");
+
+    t.window.get_by_label("Paste").click();
+    let asked = (0..6).any(|_| {
+        t.window.step();
+        t.window.output().viewport_output[&ViewportId::ROOT].commands.contains(&ViewportCommand::RequestPaste)
+    });
+    assert!(asked, "the button did not ask for the clipboard");
+    t.paste("Bearer second");
+    assert_eq!(t.field("Token"), "second");
+    t.send();
+    t.body_has("\"Bearer second\"");
+
+    t.fill("URL", "Bearer stays");
+    t.ctrl(Key::A);
+    t.paste("Bearer stays here");
+    assert_eq!(t.field("URL"), "Bearer stays here");
 }
 
 #[test]
@@ -320,10 +364,49 @@ fn uses_a_workspace_only_when_asked_and_notices_edits_made_elsewhere() {
     t.click("Use the version on disk");
     assert_eq!(t.field("URL"), "again.test");
 
+    assert!(!t.has("my-api"), "a request does not show the workspace");
+    t.click("Back to Requests/History");
+    t.shot("workspace");
     t.click("my-api");
     t.shot("workspace-menu");
     t.click("My requests");
     t.sees("Send a request");
+    t.click("My requests");
+    t.window.get_by(|n| n.label().is_some_and(|l| l.ends_with("\\my-api"))).click();
+    t.sees("again.test");
+    assert!(t.window.query_by_label("URL").is_none(), "choosing a workspace must not open a request");
+}
+
+#[test]
+fn makes_a_new_request_from_a_copied_curl_command() {
+    let mut t = Tern::start();
+    let server = t.server.clone();
+    t.click("Paste cURL");
+    t.sees("There is no cURL command on the clipboard.");
+    *t.clipboard.borrow_mut() = Some("just some words".into());
+    t.click("Paste cURL");
+    t.sees("There is no cURL command on the clipboard.");
+    assert!(t.window.query_by_label("URL").is_none());
+
+    *t.clipboard.borrow_mut() = Some(format!("curl '{server}/first'"));
+    t.click("Paste cURL");
+    assert_eq!(t.field("URL"), format!("{server}/first"));
+    assert!(!t.has("There is no cURL command"), "an old message must not stay after it worked");
+    // With a request open, another one is made and the open one is left alone.
+    *t.clipboard.borrow_mut() = Some(format!("curl -X POST '{server}/second' -d 'a=1'"));
+    t.click("Paste cURL");
+    assert_eq!(t.field("URL"), format!("{server}/second"));
+    t.shot("pasted");
+    t.send();
+    t.body_has("\"a=1\"");
+    for page in ["Variables", "Settings", "Back to Requests/History"] {
+        t.click(page);
+        assert!(t.window.query_by_label("Paste cURL").is_some());
+    }
+    assert!(t.window.query_by_label("/first").is_some() && t.window.query_by_label("/second").is_some());
+    t.window.set_size([760.0, 480.0].into());
+    t.click("Settings");
+    t.shot("header-narrow");
 }
 
 #[test]
@@ -341,6 +424,7 @@ fn takes_curl_in_and_out_and_organises_requests() {
     t.body_has("\"Bearer tok\"");
     t.shot("body");
 
+    t.click("Back to Requests/History");
     t.click("Collection options");
     t.click("New folder");
     t.type_text("Things");
@@ -351,9 +435,11 @@ fn takes_curl_in_and_out_and_organises_requests() {
     t.choose("Folder", "Things");
     t.shot("move");
     t.click("Save");
+    t.click("Put a");
     assert_eq!(t.field("Request name"), "Put a");
     assert!(t.data("collection/requests/Things/put-a.yaml").exists());
     assert!(t.has("200 OK"), "the response follows the request");
+    t.click("Back to Requests/History");
 
     t.window.get_by_label("Put a").click_secondary();
     t.settle();
@@ -380,6 +466,7 @@ fn takes_curl_in_and_out_and_organises_requests() {
 fn drags_a_request_into_a_folder_and_closes_the_folder() {
     let mut t = Tern::start();
     t.new_request("a.test/one");
+    t.click("Back to Requests/History");
     t.click("Collection options");
     t.click("New folder");
     t.type_text("Box");
@@ -401,6 +488,47 @@ fn drags_a_request_into_a_folder_and_closes_the_folder() {
     assert!(t.window.query_by_label("/one").is_none());
     t.restart();
     assert!(t.window.query_by_label("/one").is_none(), "a closed folder stays closed");
+}
+
+#[test]
+fn goes_back_to_the_lists_with_one_click_from_anywhere() {
+    let mut t = Tern::start();
+    let server = t.server.clone();
+    t.new_request(&format!("{server}/one"));
+    assert!(t.window.query_by_label("Filter requests").is_none(), "a request has the whole window");
+    t.send();
+    t.sees("200 OK");
+    t.fill("Request name", "First");
+    let lists = |t: &Tern| t.window.query_by_label("Filter requests").is_some() && t.window.query_by_label("Search history").is_some();
+    // Nothing is lost by leaving straight after typing.
+    t.click("Back to Requests/History");
+    assert!(lists(&t));
+    assert!(t.window.query_by_label("Back to Requests/History").is_none(), "it has nowhere to go from here");
+    assert!(fs::read_to_string(t.data("collection/requests/request.yaml")).unwrap().contains("name: First"));
+    t.shot("lists");
+    t.click("First");
+    assert_eq!(t.field("Request name"), "First");
+    t.click("Back to Requests/History");
+    t.click(&format!("GET http://{server}/one 200"));
+    t.sees("Copy to a new request");
+    assert!(!lists(&t));
+    t.click("Back to Requests/History");
+    assert!(lists(&t));
+    for page in ["Settings", "Variables"] {
+        t.click(page);
+        assert!(!lists(&t));
+        t.click("Back to Requests/History");
+        assert!(lists(&t));
+    }
+    t.window.set_size([760.0, 480.0].into());
+    t.settle();
+    t.shot("lists-narrow");
+    t.click("Empty history");
+    t.sees("Empty the history?");
+    t.shot("empty-history");
+    t.click("Empty history");
+    t.sees("Requests you send are listed here.");
+    assert!(t.window.query_by_label("First").is_some(), "saved requests are kept");
 }
 
 #[test]
@@ -456,6 +584,9 @@ fn explains_a_failure_cancels_and_keeps_history() {
     t.sees("Saved to");
     assert!(fs::read_to_string(&saved).unwrap().contains("\"url\":\"/ok\""));
     t.click("Resend");
+    t.until("the reply", |t| !t.has("Sending…"));
+    t.click("Back to Requests/History");
+    assert_eq!(t.field("Search history"), "200", "the search is kept");
     t.until("a second entry", |t| rows(t) == 2);
 
     t.ctrl(Key::Comma);
@@ -465,6 +596,8 @@ fn explains_a_failure_cancels_and_keeps_history() {
     t.ctrl(Key::H);
     t.click(&format!("GET http://{server}/ok 200"));
     t.shot("history-dark");
+    t.click("Back to Requests/History");
+    t.shot("lists-dark");
     t.click("/ok");
     t.shot("request-dark");
 }

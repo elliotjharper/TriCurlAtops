@@ -6,6 +6,7 @@ description = "A REST client that keeps everything on this computer"
 publish = false
 
 [dependencies]
+arboard = { version = "3.7.0", default-features = false }
 base64 = "0.23.1"
 brotli = "9.1.6"
 eframe = { version = "0.38.1", default-features = false, features = ["accesskit", "clipboard", "default_fonts", "glow", "system_fonts"] }

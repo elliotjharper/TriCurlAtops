@@ -3,12 +3,11 @@ use eframe::egui::{Align, Align2, Event, Key, Label, Layout, Margin, Modifiers, 
 use super::{
     Acts, code,
     theme::{look, mono, strong},
-    widgets::{self, Field, auth, button, button_if, choice, code as code_text, pairs, primary, quiet, strip, tabs},
+    widgets::{self, Field, auth, button, button_if, choice, pairs, primary, quiet, strip, tabs},
 };
 use crate::{
-    address::to_http_url,
     curl, json,
-    model::{Auth, Body, Environments, METHODS, Pair, RequestDefinition},
+    model::{Auth, Body, Environments, METHODS, RequestDefinition},
     query,
     variables::resolve,
 };
@@ -70,98 +69,87 @@ fn switch_body(body: Body, kind: usize) -> Body {
     }
 }
 
-fn preview(ui: &mut Ui, url: &str, environments: &Environments, active: &str, acts: &mut Acts) {
-    let look = look(ui);
-    let margin = Margin::symmetric(16, 1);
+/// Names the variables in the URL that have no value. Shows nothing when every one has a value.
+fn unset_variables(ui: &mut Ui, url: &str, environments: &Environments, active: &str, acts: &mut Acts) {
     let mut missing = vec![];
-    let filled = resolve(url, &environments.merged(active), &mut missing);
-    let row = |ui: &mut Ui, add: &mut dyn FnMut(&mut Ui)| {
-        ui.allocate_ui_with_layout(vec2(ui.available_width(), 32.0), Layout::left_to_right(Align::Center), add);
-    };
-    if url.trim().is_empty() {
-        strip(ui, look.wing, margin, |ui| row(ui, &mut |ui| drop(ui.label(quiet(ui, "Type a URL, or paste a cURL command.")))));
-    } else if !missing.is_empty() {
-        let verb = if missing.len() == 1 { "has" } else { "have" };
-        let place = environments.find(active).map(|e| format!(" in {}", e.name)).unwrap_or_default();
-        let words = format!("{} {verb} no value{place}.", missing.join(", "));
-        strip(ui, look.blush, margin, |ui| {
-            row(ui, &mut |ui| {
-                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                    ui.spacing_mut().interact_size.y = 26.0;
-                    ui.spacing_mut().button_padding.y = 2.0;
-                    if button(ui, "Set variables") {
-                        acts.run(super::App::show_environments);
-                    }
-                    ui.with_layout(Layout::left_to_right(Align::Center), |ui| ui.add(Label::new(&words).truncate()));
-                });
-            });
-        });
-    } else {
-        match to_http_url(&filled) {
-            Ok(url) => strip(ui, look.wing, margin, |ui| {
-                row(ui, &mut |ui| {
-                    ui.spacing_mut().item_spacing.x = 5.0;
-                    ui.label("Sends to");
-                    ui.add(Label::new(code_text(url.as_str())).truncate());
-                });
-            }),
-            Err(message) => strip(ui, look.blush, margin, |ui| row(ui, &mut |ui| drop(ui.add(Label::new(&message).truncate())))),
-        }
+    resolve(url, &environments.merged(active), &mut missing);
+    if missing.is_empty() {
+        return;
     }
+    let verb = if missing.len() == 1 { "has" } else { "have" };
+    let place = environments.find(active).map(|e| format!(" in {}", e.name)).unwrap_or_default();
+    let words = format!("{} {verb} no value{place}.", missing.join(", "));
+    strip(ui, look(ui).blush, Margin::symmetric(16, 1), |ui| {
+        ui.allocate_ui_with_layout(vec2(ui.available_width(), 32.0), Layout::right_to_left(Align::Center), |ui| {
+            ui.spacing_mut().interact_size.y = 26.0;
+            ui.spacing_mut().button_padding.y = 2.0;
+            if button(ui, "Set variables") {
+                acts.run(super::App::show_environments);
+            }
+            ui.with_layout(Layout::left_to_right(Align::Center), |ui| ui.add(Label::new(&words).truncate()));
+        });
+    });
 }
 
-pub struct Editor<'a> {
-    pub view: &'a mut RequestView,
+/// What the address bar needs besides the request.
+pub struct Sending<'a> {
     pub environments: &'a Environments,
     pub active: &'a str,
-    pub sending: bool,
-    pub focus_url: &'a mut bool,
+    pub busy: bool,
 }
 
-impl Editor<'_> {
-    /// Shows the editor and returns true when the request was changed.
-    pub fn show(self, ui: &mut Ui, acts: &mut Acts) -> bool {
-        let RequestView { id, definition, tab, .. } = self.view;
-        let mut changed = false;
-        ui.push_id(("request", &*id), |ui| {
-            ui.spacing_mut().item_spacing.y = 0.0;
-            strip(ui, look(ui).bg, Margin { left: 16, right: 16, top: 8, bottom: 10 }, |ui| {
-                changed |= line(ui, definition, self.sending, self.focus_url, acts);
+/// Shows the method, the URL, the send button and any variables without a value. Returns true when the request was changed.
+pub fn address(ui: &mut Ui, view: &mut RequestView, sending: &Sending, focus_url: &mut bool, acts: &mut Acts) -> bool {
+    let RequestView { id, definition, .. } = view;
+    let mut changed = false;
+    ui.push_id(("address", &*id), |ui| {
+        ui.spacing_mut().item_spacing.y = 0.0;
+        strip(ui, look(ui).bg, Margin { left: 16, right: 16, top: 8, bottom: 10 }, |ui| {
+            changed = line(ui, definition, sending.busy, focus_url, acts);
+        });
+        unset_variables(ui, &definition.url, sending.environments, sending.active, acts);
+    });
+    changed
+}
+
+/// Shows the tabs of the request and returns true when it was changed.
+pub fn editor(ui: &mut Ui, view: &mut RequestView, acts: &mut Acts) -> bool {
+    let RequestView { id, definition, tab, .. } = view;
+    let mut changed = false;
+    ui.push_id(("request", &*id), |ui| {
+        ui.spacing_mut().item_spacing.y = 0.0;
+        let count = |n: usize| if n == 0 { String::new() } else { n.to_string() };
+        let dot = |on: bool| if on { "•".to_owned() } else { String::new() };
+        let options = [
+            (Tab::Params, "Params", count(query::read(&definition.url).len())),
+            (Tab::Headers, "Headers", count(definition.headers.iter().filter(|h| h.is_on()).count())),
+            (Tab::Auth, "Auth", dot(!matches!(definition.auth, Auth::Inherit | Auth::None))),
+            (Tab::Body, "Body", dot(definition.body != Body::None)),
+        ];
+        tabs(ui, &options, tab);
+        let fills = *tab == Tab::Body && matches!(definition.body, Body::Json { .. } | Body::Text { .. });
+        let frame = eframe::egui::Frame::new().inner_margin(Margin::symmetric(16, 12));
+        if fills {
+            frame.show(ui, |ui| {
+                ui.spacing_mut().item_spacing.y = 10.0;
+                changed |= body(ui, &mut definition.body, acts);
             });
-            preview(ui, &definition.url, self.environments, self.active, acts);
-            let count = |n: usize| if n == 0 { String::new() } else { n.to_string() };
-            let dot = |on: bool| if on { "•".to_owned() } else { String::new() };
-            let options = [
-                (Tab::Params, "Params", count(query::read(&definition.url).len())),
-                (Tab::Headers, "Headers", count(definition.headers.iter().filter(|h| h.is_on()).count())),
-                (Tab::Auth, "Auth", dot(!matches!(definition.auth, Auth::Inherit | Auth::None))),
-                (Tab::Body, "Body", dot(definition.body != Body::None)),
-            ];
-            tabs(ui, &options, tab);
-            let fills = *tab == Tab::Body && matches!(definition.body, Body::Json { .. } | Body::Text { .. });
-            let frame = eframe::egui::Frame::new().inner_margin(Margin::symmetric(16, 12));
-            if fills {
+        } else {
+            ScrollArea::vertical().id_salt(*tab as u8).auto_shrink(false).show(ui, |ui| {
                 frame.show(ui, |ui| {
                     ui.spacing_mut().item_spacing.y = 10.0;
-                    changed |= body(ui, &mut definition.body, acts);
+                    ui.set_width(ui.available_width());
+                    changed |= match tab {
+                        Tab::Params => params(ui, definition),
+                        Tab::Headers => pairs(ui, "Header", &mut definition.headers, None, |_, _| {}),
+                        Tab::Auth => auth(ui, &mut definition.auth, false),
+                        Tab::Body => body(ui, &mut definition.body, acts),
+                    };
                 });
-            } else {
-                ScrollArea::vertical().id_salt(*tab as u8).auto_shrink(false).show(ui, |ui| {
-                    frame.show(ui, |ui| {
-                        ui.spacing_mut().item_spacing.y = 10.0;
-                        ui.set_width(ui.available_width());
-                        changed |= match tab {
-                            Tab::Params => params(ui, definition),
-                            Tab::Headers => pairs(ui, "Header", &mut definition.headers, None, |_, _| {}),
-                            Tab::Auth => auth(ui, &mut definition.auth, false),
-                            Tab::Body => body(ui, &mut definition.body, acts),
-                        };
-                    });
-                });
-            }
-        });
-        changed
-    }
+            });
+        }
+    });
+    changed
 }
 
 fn line(ui: &mut Ui, definition: &mut RequestDefinition, sending: bool, focus_url: &mut bool, acts: &mut Acts) -> bool {
@@ -173,8 +161,13 @@ fn line(ui: &mut Ui, definition: &mut RequestDefinition, sending: bool, focus_ur
         }
         changed |= method(ui, &methods, &mut definition.method);
 
-        let field =
-            Field { name: "URL", hint: "https://api.example.com", width: ui.available_width() - 92.0, mono: true, ..Default::default() };
+        let field = Field {
+            name: "URL",
+            hint: "Type a URL, or paste a cURL command",
+            width: ui.available_width() - 92.0,
+            mono: true,
+            ..Default::default()
+        };
         let id = field.id(ui);
         let mut enter = false;
         if ui.memory(|m| m.has_focus(id)) {
@@ -228,8 +221,7 @@ fn method(ui: &mut Ui, options: &[(String, String)], value: &mut String) -> bool
 }
 
 fn params(ui: &mut Ui, definition: &mut RequestDefinition) -> bool {
-    let mut rows: Vec<Pair> = query::read(&definition.url).into_iter().map(|row| Pair::new(row.name, row.value)).collect();
-    rows.extend(definition.disabled_params.iter().map(|p| Pair { enabled: false, ..p.clone() }));
+    let mut rows = query::rows(&definition.url, &definition.disabled_params);
     let changed = pairs(ui, "Parameter", &mut rows, None, |_, _| {});
     if changed {
         (definition.url, definition.disabled_params) = query::apply(&definition.url, &rows);

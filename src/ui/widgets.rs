@@ -1,6 +1,9 @@
 use eframe::egui::{
-    Align, Align2, Button, Checkbox, ComboBox, CornerRadius, Frame, Id, Layout, Margin, Rect, Response, RichText, Role, Sense, Stroke,
-    TextEdit, Ui, WidgetInfo, WidgetText, pos2, vec2,
+    Align, Align2, Button, Checkbox, ComboBox, CornerRadius, Event, Frame, Id, Layout, Margin, Rect, Response, RichText, Role, Sense,
+    Stroke, TextEdit, Ui, ViewportCommand, WidgetInfo, WidgetText, pos2,
+    text::{CCursor, CCursorRange},
+    text_edit::TextEditState,
+    vec2,
 };
 
 use super::{
@@ -162,6 +165,20 @@ pub fn menu_item(ui: &mut Ui, words: &str, selected: bool, danger: bool) -> bool
     clicked
 }
 
+/// The height of a row of tabs and of a title bar, so that the lines under them meet.
+const BAR: f32 = 38.0;
+
+/// A title with the same line under it as a row of tabs.
+pub fn title_bar(ui: &mut Ui, words: &str) {
+    let look = look(ui);
+    let (rect, response) = ui.allocate_exact_size(vec2(ui.available_width(), BAR), Sense::hover());
+    response.widget_info(|| WidgetInfo::labeled(Role::Heading, true, words));
+    cut_text(ui, rect.shrink2(vec2(16.0, 0.0)), words, strong(14.0), look.ink, Align2::LEFT_CENTER);
+    ui.painter().hline(rect.x_range(), rect.bottom(), Stroke::new(1.0, look.line));
+    // A coloured strip that follows would cover the line.
+    ui.add_space(1.0);
+}
+
 pub fn tabs<T: PartialEq + Copy>(ui: &mut Ui, options: &[(T, &str, String)], active: &mut T) {
     let look = look(ui);
     let row = ui.horizontal(|ui| {
@@ -172,13 +189,13 @@ pub fn tabs<T: PartialEq + Copy>(ui: &mut Ui, options: &[(T, &str, String)], act
             let title = title.into_galley(ui, None, f32::INFINITY, text(14.0));
             let count = ui.painter().layout_no_wrap(extra.clone(), text(13.0), look.quiet);
             let gap = if extra.is_empty() { 0.0 } else { 5.0 };
-            let size = vec2(title.size().x + gap + count.size().x + 22.0, 38.0);
+            let size = vec2(title.size().x + gap + count.size().x + 22.0, BAR);
             let (rect, response) = ui.allocate_exact_size(size, Sense::click());
             response.widget_info(|| WidgetInfo::selected(Role::Tab, true, tab == active, name));
             if response.hovered() || response.has_focus() {
                 ui.painter().rect_filled(rect, CornerRadius::same(4), look.hover);
             }
-            let at = rect.min + vec2(11.0, (38.0 - title.size().y) / 2.0);
+            let at = rect.min + vec2(11.0, (BAR - title.size().y) / 2.0);
             let count_at = pos2(at.x + title.size().x + gap, at.y + 1.0);
             ui.painter().galley(at, title, look.ink);
             ui.painter().galley(count_at, count, look.quiet);
@@ -296,6 +313,48 @@ pub fn pairs(ui: &mut Ui, kind: &str, rows: &mut Vec<Pair>, files: Option<&mut A
     changed
 }
 
+/// Takes the word "Bearer" off the front of a copied token, in any mix of capitals.
+fn without_bearer(pasted: &str) -> &str {
+    let pasted = pasted.trim();
+    match pasted.split_once(char::is_whitespace) {
+        Some((first, token)) if first.eq_ignore_ascii_case("bearer") => token.trim_start(),
+        _ => pasted,
+    }
+}
+
+fn token_field(ui: &mut Ui, token: &mut String) -> bool {
+    const PASTE_WIDTH: f32 = 72.0;
+    ui.label(RichText::new("Token").font(strong(14.0)));
+    let changed = ui.horizontal(|ui| {
+        let width = 420.0_f32.min(ui.available_width()) - PASTE_WIDTH - ui.spacing().item_spacing.x;
+        let field = Field { name: "Token", width, ..Default::default() };
+        let id = field.id(ui);
+        if ui.memory(|m| m.has_focus(id)) {
+            ui.input_mut(|i| {
+                for event in &mut i.events {
+                    if let Event::Paste(text) = event {
+                        *text = without_bearer(text).to_owned();
+                    }
+                }
+            });
+        }
+        let changed = field.show(ui, token).changed();
+        if ui.add_sized([PASTE_WIDTH, 32.0], Button::new("Paste")).clicked() {
+            // The clipboard text arrives in a later frame as a normal paste, which replaces what is selected here.
+            let mut state = TextEditState::load(ui.ctx(), id).unwrap_or_default();
+            let all = CCursorRange::two(CCursor::new(0), CCursor::new(token.chars().count()));
+            state.cursor.set_char_range(Some(all));
+            state.store(ui.ctx(), id);
+            ui.memory_mut(|m| m.request_focus(id));
+            ui.ctx().send_viewport_cmd(ViewportCommand::RequestPaste);
+            ui.ctx().request_repaint();
+        }
+        changed
+    });
+    ui.label(quiet(ui, "If you paste a token that starts with “Bearer”, that word is removed."));
+    changed.inner
+}
+
 fn auth_kind(auth: &Auth) -> usize {
     match auth {
         Auth::Inherit => 0,
@@ -334,7 +393,7 @@ pub fn auth(ui: &mut Ui, auth: &mut Auth, is_root: bool) -> bool {
             changed |= named_field(ui, "Username", username).changed();
             changed |= named_field(ui, "Password", password).changed();
         }
-        Auth::Bearer { token } => changed |= named_field(ui, "Token", token).changed(),
+        Auth::Bearer { token } => changed |= token_field(ui, token),
         Auth::ApiKey { name, value, place } => {
             changed |= named_field(ui, "Name", name).changed();
             changed |= named_field(ui, "Value", value).changed();
@@ -344,4 +403,20 @@ pub fn auth(ui: &mut Ui, auth: &mut Auth, is_root: bool) -> bool {
         }
     }
     changed
+}
+
+#[cfg(test)]
+mod tests {
+    use super::without_bearer;
+
+    #[test]
+    fn removes_only_a_whole_bearer_word() {
+        for pasted in ["abc.def", "Bearer abc.def", "bearer abc.def", " BEARER \t abc.def\r\n"] {
+            assert_eq!(without_bearer(pasted), "abc.def", "{pasted:?}");
+        }
+        for kept in ["bearerabc", "{{token}}", "abc bearer", "é bearer", ""] {
+            assert_eq!(without_bearer(kept), kept);
+        }
+        assert_eq!(without_bearer("Bearer {{token}}"), "{{token}}");
+    }
 }

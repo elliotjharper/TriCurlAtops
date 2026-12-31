@@ -26,6 +26,8 @@ const fn rgb(hex: u32) -> Color32 {
     Color32::from_rgb((hex >> 16) as u8, (hex >> 8) as u8, hex as u8)
 }
 
+/// Marks a button that destroys something for good. It is darker than the red of ordinary main buttons.
+pub const DANGER: Color32 = Color32::from_rgb(140, 0, 26);
 /// The red of the toast and of a protected environment. It is the same in both themes.
 pub const ALARM: Color32 = rgb(0xb3260f);
 pub const CAP_HOVER: Color32 = rgb(0x353c42);

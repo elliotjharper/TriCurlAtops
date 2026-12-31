@@ -22,7 +22,7 @@ Three things then get in the way of someone who only wants to call an API:
 1. **No setup.** The first request needs no decisions.
 2. **Nothing to save.** Edits are written as you type.
 3. **All data is local.** Tern makes no network call that you did not ask for.
-4. **Show what will be sent.** The full address is visible before sending, and the exact request after.
+4. **Show what will be sent.** A variable with no value is named before sending, and the exact request is shown after.
 5. **Every failure names the step that broke.**
 6. **The keyboard is enough** for the whole loop.
 

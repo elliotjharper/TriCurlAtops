@@ -24,8 +24,13 @@ flowchart LR
 
 ## 1. Home
 
-- Shown when no request is open. Later launches reopen the last request.
+- One page with two lists: the open workspace's requests on the left and history on the right.
+- The *Workspace* list above the workspace requests changes workspace. Other views do not show it.
+- *Back to Requests/History*, at the top left, comes back here with one click. It is hidden while you are here.
+- Every other view has the whole window. There is no side bar.
+- Tern starts here, and changing workspace stays here. A request opens only when you choose it.
 - Pasting a URL or a cURL command here starts a request from it.
+- *Paste cURL*, at the top middle of every view, makes a new request from a copied cURL command and opens it.
 
 ## 2. New request
 
@@ -43,9 +48,11 @@ flowchart LR
 
 ## 4. Build request
 
-- Method and URL are on one line, with Params, Headers, Auth and Body below.
-- Parameters in the URL and in the Params tab are the same data.
-- The full address is shown as you type. An unset variable is named there.
+- Method, URL and *Send* are on one line across the window.
+- Under those, Params, Headers, Auth and Body are on the left and the response is on the right under its own *Response* header.
+- Parameters in the URL and in the Params tab are the same data. Unticking one takes it out of the URL and leaves it in its place in the tab.
+- A variable with no value is named under that line as you type.
+- Pasting a bearer token removes the word `Bearer` from its start. The *Paste* button replaces the whole token.
 - `Ctrl+Enter` sends from anywhere, and `Esc` cancels.
 - Edits are written about a third of a second after you stop typing, and again on closing.
 - In a protected environment, methods other than GET, HEAD and OPTIONS ask first.
@@ -70,15 +77,17 @@ flowchart LR
 
 ## 8. History
 
-- Everything sent is listed with its status, time and environment.
+- Everything sent is listed on Home with its status, time and environment.
+- Choosing an entry shows what was sent and what came back. Going back keeps the search.
 - *Resend* uses today's variable values.
 - *Copy to a new request* leaves the original alone.
+- *Empty history* asks first, then removes every entry. Workspace requests are kept.
 - Entries are kept for 30 days by default, and up to 1 GB of bodies.
 
 ## 9. Workspace, only if wanted
 
 - A workspace is the same collection in a folder you choose.
-- Open one from the collection name in the title bar.
+- Open one from the *Workspace* list above the workspace requests.
 - *My requests* is always there to go back to.
 
 ## Shortcuts
@@ -91,6 +100,6 @@ flowchart LR
 | `Ctrl+L` | Go to the URL |
 | `Ctrl+K` | Go to any request or command |
 | `Ctrl+E` | Variables and environments |
-| `Ctrl+H` | History |
+| `Ctrl+H` | All requests and history |
 | `Ctrl+,` | Settings |
 | `Ctrl+F` | Find in the response |

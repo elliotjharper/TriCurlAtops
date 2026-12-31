@@ -2,7 +2,7 @@ use serde_json::{Map, Value};
 use serde_yaml_ng as yaml;
 
 use crate::{
-    model::{Auth, Body, ImportPlan, KeyPlace, Pair, RequestDefinition, Res, Variables},
+    model::{Auth, Body, ImportPlan, KeyPlace, OffParam, Pair, RequestDefinition, Res, Variables},
     query::encode_part,
 };
 
@@ -227,7 +227,7 @@ pub fn plan(text: &str) -> Res<ImportPlan> {
                         variables.entry(variable(&name)).or_insert(value);
                     }
                     Some("query") if required => query.push(format!("{}={}", encode_part(&name), encode_part(&value))),
-                    Some("query") => request.disabled_params.push(Pair::new(name, value)),
+                    Some("query") => request.disabled_params.push(OffParam { name, value, position: None }),
                     Some("header") => request.headers.push(Pair { enabled: required, ..Pair::new(name, value) }),
                     Some("cookie") => {
                         reader.warn(format!("{} {route}: the cookie {name} was not converted.", request.method));
@@ -287,7 +287,7 @@ paths:
         let (folder, get) = &plan.requests[0];
         assert_eq!((folder.as_str(), get.name.as_str()), ("Items", "Get item"));
         assert_eq!(get.url, "{{baseUrl}}/items/{{itemId}}?v=a%20b");
-        assert_eq!((&get.disabled_params, &get.auth), (&vec![Pair::new("q", "")], &Auth::None));
+        assert_eq!((&get.disabled_params, &get.auth), (&vec![OffParam { name: "q".into(), ..Default::default() }], &Auth::None));
         let put = &plan.requests[1].1;
         assert_eq!((put.method.as_str(), &put.auth), ("PUT", &Auth::Bearer { token: "{{token}}".into() }));
         assert_eq!(put.body, Body::Json { text: "{\n  \"id\": 0,\n  \"child\": null\n}".into() });

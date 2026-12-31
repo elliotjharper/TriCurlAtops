@@ -1,14 +1,17 @@
 use std::{collections::BTreeSet, time::Instant};
 
 use eframe::egui::{
-    Align, Align2, Button, Frame, Grid, Layout, Margin, Rect, RichText, Role, ScrollArea, Sense, Stroke, Ui, WidgetInfo, pos2, vec2,
+    Align, Align2, Button, Color32, Frame, Grid, Layout, Margin, Rect, RichText, Role, ScrollArea, Sense, Stroke, Ui, WidgetInfo, pos2,
+    vec2,
 };
 use jiff::{Timestamp, tz::TimeZone};
 
 use super::{
-    Acts, App, Overlay, request,
+    Acts, App, Overlay,
+    collection::Collection,
+    request,
     response::{Panel, time},
-    theme::{look, strong, text},
+    theme::{DANGER, look, strong, text},
     widgets::{
         Field, Icon, auth, button, button_if, choice, code, cut_text, empty, heading, icon_button, named_field, pairs, primary, quiet,
     },
@@ -26,29 +29,6 @@ fn page(ui: &mut Ui, id: &str, add: impl FnOnce(&mut Ui)) {
             ui.spacing_mut().item_spacing.y = 12.0;
             add(ui);
         });
-    });
-}
-
-pub fn home(ui: &mut Ui, acts: &mut Acts) {
-    let rect = ui.available_rect_before_wrap();
-    ui.add_space((rect.height() / 2.0 - 130.0).max(20.0));
-    Frame::new().inner_margin(Margin::symmetric((rect.width() * 0.08) as i8, 0)).show(ui, |ui| {
-        ui.spacing_mut().item_spacing.y = 16.0;
-        heading(ui, "Send a request", 42.0);
-        ui.scope(|ui| {
-            ui.set_max_width(460.0);
-            let words = "Start with a URL, or paste a cURL command. Everything you type is saved on this computer as you go.";
-            ui.label(RichText::new(words).font(text(16.0)));
-        });
-        ui.horizontal(|ui| {
-            if primary(ui, true, "New request").clicked() {
-                acts.run(|app| app.create("", RequestDefinition::default()));
-            }
-            if button(ui, "Import") {
-                acts.run(|app| app.overlay = Some(Overlay::import()));
-            }
-        });
-        ui.label(quiet(ui, "Ctrl+N new request, Ctrl+K go to anything"));
     });
 }
 
@@ -298,11 +278,13 @@ pub struct OpenEntry {
     pub panel: Panel,
 }
 
+/// The page of lists: workspace requests beside everything that was sent.
 #[derive(Default)]
-pub struct HistoryView {
+pub struct HomeView {
     pub search: String,
     /// None means the list must be read again.
     pub rows: Option<Vec<HistoryRow>>,
+    /// The sent request that fills the page in place of the lists.
     pub entry: Option<OpenEntry>,
 }
 
@@ -311,41 +293,45 @@ fn local(at: i64, format: &str) -> String {
     zoned.strftime(format).to_string()
 }
 
-pub fn history(
+pub fn home(ui: &mut Ui, view: &mut HomeView, collection: Collection, acts: &mut Acts) {
+    let whole = ui.available_rect_before_wrap();
+    let share = if whole.width() >= 1000.0 { 0.45 } else { 0.5 };
+    let middle = (whole.left() + whole.width() * share).round();
+    let (left, right) = whole.split_left_right_at_x(middle);
+    let margin = Frame::new().inner_margin(16);
+    super::pane(ui, "saved requests", left, |ui| margin.show(ui, |ui| collection.show(ui, acts)));
+    ui.painter().vline(middle, whole.y_range(), Stroke::new(1.0, look(ui).line));
+    super::pane(ui, "history", right, |ui| margin.show(ui, |ui| history(ui, view, acts)));
+}
+
+/// Shows one sent request and what came back.
+pub fn entry(
     ui: &mut Ui,
-    view: &mut HistoryView,
+    entry: &mut OpenEntry,
     exists: impl Fn(&str) -> bool,
     resending: Option<Instant>,
     settings: &Settings,
     acts: &mut Acts,
 ) {
-    let whole = ui.available_rect_before_wrap();
-    let middle = whole.center().x.round();
-    let (left, right) = whole.split_left_right_at_x(middle);
-    super::pane(ui, "history list", left, |ui| history_list(ui, view, acts));
-    ui.painter().vline(middle, whole.y_range(), Stroke::new(1.0, look(ui).line));
-    super::pane(ui, "history entry", right, |ui| {
-        let Some(entry) = &mut view.entry else {
-            return empty(ui, "", "Choose an entry to see what was sent and what came back.");
-        };
-        Frame::new().inner_margin(Margin::symmetric(16, 12)).show(ui, |ui| {
-            ui.horizontal_wrapped(|ui| {
-                if primary(ui, resending.is_none(), if resending.is_some() { "Sending…" } else { "Resend" }).clicked() {
-                    acts.run(App::resend);
-                }
-                if let Some(id) = entry.request_id.clone().filter(|id| exists(id))
-                    && button(ui, "Go to request")
-                {
-                    acts.run(move |app| app.go_to(&id));
-                }
-                if button(ui, "Copy to a new request") {
-                    let definition = entry.definition.clone();
-                    acts.run(move |app| app.create("", definition));
-                }
-            });
+    Frame::new().inner_margin(Margin::symmetric(16, 12)).show(ui, |ui| {
+        let RequestDefinition { method, url, .. } = &entry.definition;
+        heading(ui, format!("{method} {url}"), 16.0);
+        ui.horizontal_wrapped(|ui| {
+            if primary(ui, resending.is_none(), if resending.is_some() { "Sending…" } else { "Resend" }).clicked() {
+                acts.run(App::resend);
+            }
+            if let Some(id) = entry.request_id.clone().filter(|id| exists(id))
+                && button(ui, "Go to request")
+            {
+                acts.run(move |app| app.go_to(&id));
+            }
+            if button(ui, "Copy to a new request") {
+                let definition = entry.definition.clone();
+                acts.run(move |app| app.create("", definition));
+            }
         });
-        ui.push_id(entry.id, |ui| entry.panel.show(ui, settings, App::resend, acts));
     });
+    ui.push_id(entry.id, |ui| entry.panel.show(ui, settings, App::resend, acts));
 }
 
 enum Line<'a> {
@@ -353,22 +339,24 @@ enum Line<'a> {
     Entry(&'a HistoryRow),
 }
 
-fn history_list(ui: &mut Ui, view: &mut HistoryView, acts: &mut Acts) {
-    Frame::new().inner_margin(12).show(ui, |ui| {
-        ui.horizontal(|ui| {
-            let hint = "Search by URL, status or environment";
-            let width = ui.available_width() - 76.0;
-            if (Field { name: "Search history", hint, width, ..Default::default() }).show(ui, &mut view.search).changed() {
-                acts.run(App::read_history);
-            }
-            let any = view.rows.as_ref().is_some_and(|rows| !rows.is_empty());
-            if button_if(ui, any, "Clear") {
-                acts.run(|app| {
-                    let text = "This removes every stored request and response. Saved requests are not affected.";
-                    app.overlay = Some(Overlay::confirm("Clear all history?", text, "Clear history", App::clear_history));
-                });
-            }
-        });
+fn history(ui: &mut Ui, view: &mut HomeView, acts: &mut Acts) {
+    heading(ui, "Requests history", 18.0);
+    ui.horizontal(|ui| {
+        ui.label("Filter:");
+        let width = ui.available_width() - 120.0 - ui.spacing().item_spacing.x;
+        let filter = Field { name: "Search history", hint: "URL, status or environment", width, ..Default::default() };
+        if filter.show(ui, &mut view.search).changed() {
+            acts.run(App::read_history);
+        }
+        let any = view.rows.as_ref().is_some_and(|rows| !rows.is_empty());
+        let words = RichText::new("Empty history").color(Color32::WHITE);
+        let empty = Button::new(words).fill(DANGER).stroke(Stroke::NONE).min_size(vec2(120.0, 32.0));
+        if ui.add_enabled(any, empty).clicked() {
+            acts.run(|app| {
+                let text = "This removes every stored request and response. Workspace requests are not affected.";
+                app.overlay = Some(Overlay::confirm("Empty the history?", text, "Empty history", App::clear_history));
+            });
+        }
     });
     let rows = view.rows.as_deref().unwrap_or_default();
     if rows.is_empty() {
@@ -385,7 +373,6 @@ fn history_list(ui: &mut Ui, view: &mut HistoryView, acts: &mut Acts) {
         }
         lines.push(Line::Entry(row));
     }
-    let shown = view.entry.as_ref().map(|e| e.id);
     ui.spacing_mut().item_spacing.y = 0.0;
     ScrollArea::vertical().auto_shrink(false).show_rows(ui, 38.0, lines.len(), |ui, range| {
         for line in &lines[range] {
@@ -397,20 +384,20 @@ fn history_list(ui: &mut Ui, view: &mut HistoryView, acts: &mut Acts) {
                         ui.label(quiet(ui, day).font(strong(13.0)));
                     });
                 }
-                Line::Entry(row) => history_row(ui, row, shown == Some(row.id), acts),
+                Line::Entry(row) => history_row(ui, row, acts),
             }
         }
     });
 }
 
-fn history_row(ui: &mut Ui, row: &HistoryRow, selected: bool, acts: &mut Acts) {
+fn history_row(ui: &mut Ui, row: &HistoryRow, acts: &mut Acts) {
     let look = look(ui);
     let (_, rect) = ui.allocate_space(vec2(ui.available_width(), 38.0));
     let response = ui.interact(rect, ui.scope_id().with(("entry", row.id)), Sense::click());
     let status = row.status.map_or("No reply".to_owned(), |s| s.to_string());
-    response.widget_info(|| WidgetInfo::selected(Role::Button, true, selected, format!("{} {} {status}", row.method, row.url)));
-    if selected || response.hovered() || response.has_focus() {
-        ui.painter().rect_filled(rect, 0.0, if selected { look.wing } else { look.hover });
+    response.widget_info(|| WidgetInfo::labeled(Role::Button, true, format!("{} {} {status}", row.method, row.url)));
+    if response.hovered() || response.has_focus() {
+        ui.painter().rect_filled(rect, 0.0, look.hover);
     }
     if response.has_focus() {
         ui.painter().rect_stroke(rect, 0.0, Stroke::new(2.0, look.bill), eframe::egui::StrokeKind::Inside);

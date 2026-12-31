@@ -1,6 +1,6 @@
 use percent_encoding::{AsciiSet, NON_ALPHANUMERIC, percent_decode_str, utf8_percent_encode};
 
-use crate::model::Pair;
+use crate::model::{OffParam, Pair};
 
 /// The characters that JavaScript's encodeURIComponent changes.
 const COMPONENT: &AsciiSet =
@@ -87,8 +87,21 @@ pub fn write(url: &str, rows: &[QueryRow]) -> String {
     format!("{before}{mark}{query}{hash}")
 }
 
+/// Lists every parameter in its own place, switched on or off.
+pub fn rows(url: &str, off: &[OffParam]) -> Vec<Pair> {
+    let mut rows: Vec<Pair> = read(url).into_iter().map(|row| Pair::new(row.name, row.value)).collect();
+    let mut off: Vec<_> = off.iter().collect();
+    // Each position counts the rows before it, so the lowest must go in first.
+    off.sort_by_key(|p| p.position.unwrap_or(usize::MAX));
+    for param in off {
+        let at = param.position.unwrap_or(usize::MAX).min(rows.len());
+        rows.insert(at, Pair { enabled: false, ..Pair::new(&param.name, &param.value) });
+    }
+    rows
+}
+
 /// Turns edited rows into a new URL and the list of parameters that are switched off.
-pub fn apply(url: &str, rows: &[Pair]) -> (String, Vec<Pair>) {
+pub fn apply(url: &str, rows: &[Pair]) -> (String, Vec<OffParam>) {
     let old = read(url);
     let mut from = 0;
     let on: Vec<QueryRow> = rows
@@ -104,7 +117,12 @@ pub fn apply(url: &str, rows: &[Pair]) -> (String, Vec<Pair>) {
             QueryRow { name: row.name.clone(), value: row.value.clone(), raw }
         })
         .collect();
-    let off = rows.iter().filter(|row| !row.enabled).map(|row| Pair::new(&row.name, &row.value)).collect();
+    let off = rows
+        .iter()
+        .enumerate()
+        .filter(|(_, row)| !row.enabled)
+        .map(|(at, row)| OffParam { name: row.name.clone(), value: row.value.clone(), position: Some(at) })
+        .collect();
     (write(url, &on), off)
 }
 
@@ -127,7 +145,25 @@ mod tests {
             &[Pair::new("q", "a b"), Pair::new("flag", "a&b {{c d}}"), Pair { enabled: false, ..Pair::new("z", "1") }],
         );
         assert_eq!(url, "/x?q=a+b&flag=a%26b%20{{c d}}#h");
-        assert_eq!(off, [Pair::new("z", "1")]);
+        assert_eq!(off, [OffParam { name: "z".into(), value: "1".into(), position: Some(2) }]);
         assert_eq!(apply("/x?a=1#h", &[]).0, "/x#h");
+    }
+    #[test]
+    fn keeps_every_parameter_in_its_place() {
+        let mut url = "/x?a=1&b=2&c=3&d=4".to_owned();
+        let mut off = vec![];
+        let start = rows(&url, &off);
+        for at in [1, 0, 3, 2, 0, 2, 3, 1] {
+            let mut want = rows(&url, &off);
+            want[at].enabled = !want[at].enabled;
+            (url, off) = apply(&url, &want);
+            assert_eq!(rows(&url, &off), want);
+        }
+        assert_eq!((rows(&url, &off), url.as_str()), (start, "/x?a=1&b=2&c=3&d=4"));
+
+        let unplaced = OffParam { name: "z".into(), ..Default::default() };
+        let far = OffParam { name: "y".into(), position: Some(9), ..Default::default() };
+        let names: Vec<_> = rows("/x?a=1", &[unplaced, far]).into_iter().map(|r| r.name).collect();
+        assert_eq!(names, ["a", "y", "z"]);
     }
 }

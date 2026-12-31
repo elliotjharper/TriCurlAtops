@@ -47,6 +47,7 @@ fn host(cc: &eframe::CreationContext) -> Host {
         pick_file: Box::new(move || dialog().pick_file()),
         pick_folder: Box::new(move || dialog().pick_folder()),
         save_file: Box::new(move |name| dialog().set_file_name(name).save_file()),
+        clipboard: Box::new(|| arboard::Clipboard::new().ok()?.get_text().ok()),
     }
 }
 

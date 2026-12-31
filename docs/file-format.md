@@ -39,7 +39,7 @@ body:
 ```
 
 - Values that match the default are left out. Without `auth`, a request uses its folder's auth.
-- Parameters are part of `url`. Switched-off ones are in `disabledParams`.
+- Parameters are part of `url`. Switched-off ones are in `disabledParams`, where `position` is the place in the whole list, counted from zero.
 - Body types are `json`, `text`, `form`, `multipart` and `file`.
 - Keys that Tern does not know at the top level of a request, folder or environment are kept.
 

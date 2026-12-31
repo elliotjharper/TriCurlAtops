@@ -1,17 +1,17 @@
 use std::collections::HashMap;
 
 use eframe::egui::{
-    Align2, Area, Button, DragAndDrop, Frame, Id, Order, Popup, Rect, Role, ScrollArea, Sense, Stroke, StrokeKind, Ui, UiBuilder,
+    Align, Align2, Area, DragAndDrop, Frame, Id, Layout, Order, Popup, Rect, Role, ScrollArea, Sense, Stroke, StrokeKind, Ui, UiBuilder,
     WidgetInfo, pos2, vec2,
 };
 
 use super::{
-    Acts, Overlay,
+    Acts, App, Overlay,
     theme::{look, strong, text},
-    widgets::{Field, Icon, arrow, cut_text, icon_button, menu_item},
+    widgets::{Field, Icon, arrow, button, cut_text, empty, heading, icon_button, menu_item, primary},
 };
 use crate::{
-    model::{RequestDefinition, RequestRow, Tree},
+    model::{RequestDefinition, RequestRow, Settings, Tree},
     store::{leaf, parent},
 };
 
@@ -88,29 +88,103 @@ fn folder_menu(ui: &mut Ui, id: &str, acts: &mut Acts) {
     }
 }
 
-pub struct Sidebar<'a> {
+/// The width of the buttons beside the workspace.
+const BUTTONS: f32 = 216.0;
+
+/// The words before an input. Every one has the same width, so the inputs line up.
+fn label(ui: &mut Ui, words: &str) {
+    ui.allocate_ui_with_layout(vec2(74.0, 32.0), Layout::left_to_right(Align::Center), |ui| {
+        ui.set_min_width(74.0);
+        ui.label(words);
+    });
+}
+
+fn new_request(ui: &mut Ui, acts: &mut Acts) {
+    if primary(ui, true, "New request").on_hover_text("Ctrl+N").clicked() {
+        acts.run(|app| app.create("", RequestDefinition::default()));
+    }
+}
+
+fn import(ui: &mut Ui, acts: &mut Acts) {
+    if button(ui, "Import") {
+        acts.run(|app| app.overlay = Some(Overlay::import()));
+    }
+}
+
+fn options(ui: &mut Ui, acts: &mut Acts) {
+    let options = icon_button(ui, Icon::Dots, "Collection options", true, true);
+    Popup::menu(&options).show(|ui| folder_menu(ui, "", acts));
+}
+
+/// The name of the open workspace, which opens the list of workspaces.
+fn workspace_menu(ui: &mut Ui, name: &str, settings: &Settings, space: f32, acts: &mut Acts) {
+    let look = look(ui);
+    let wanted = ui.painter().layout_no_wrap(name.to_owned(), text(14.0), look.ink).size().x + 42.0;
+    let width = wanted.min(space);
+    let (rect, response) = ui.allocate_exact_size(vec2(width, 32.0), Sense::click());
+    response.widget_info(|| WidgetInfo::labeled(Role::Button, true, name));
+    let active = response.hovered() || response.has_focus();
+    let edge = if response.has_focus() { Stroke::new(2.0, look.bill) } else { Stroke::new(1.0, look.edge) };
+    ui.painter().rect(rect, 6.0, if active { look.hover } else { look.bg }, edge, StrokeKind::Inside);
+    let place = Rect::from_min_max(pos2(rect.left() + 10.0, rect.top()), pos2(rect.right() - 28.0, rect.bottom()));
+    cut_text(ui, place, name, text(14.0), look.ink, Align2::LEFT_CENTER);
+    arrow(ui, rect.right_center() - vec2(16.0, 0.0), true, look.quiet);
+    Popup::menu(&response).show(|ui| {
+        if menu_item(ui, "My requests", settings.workspace.is_none(), false) {
+            acts.run(|app| app.open_workspace(None));
+        }
+        for folder in &settings.recent_workspaces {
+            if menu_item(ui, folder, settings.workspace.as_ref() == Some(folder), false) {
+                let folder = folder.clone();
+                acts.run(move |app| app.open_workspace(Some(&folder)));
+            }
+        }
+        if menu_item(ui, "Open or create a workspace…", false, false) {
+            acts.run(App::pick_workspace);
+        }
+    });
+    response.on_hover_text(settings.workspace.as_deref().unwrap_or("Change workspace"));
+}
+
+/// The requests and folders saved in the open workspace.
+pub struct Collection<'a> {
     pub tree: &'a Tree,
-    pub selected: Option<&'a str>,
     pub busy: Vec<&'a str>,
-    pub closed: &'a [String],
+    pub workspace: String,
+    pub settings: &'a Settings,
     pub filter: &'a mut String,
 }
 
-impl Sidebar<'_> {
+impl Collection<'_> {
     pub fn show(self, ui: &mut Ui, acts: &mut Acts) {
+        heading(ui, "Workspace Requests", 18.0);
+        let one_line = ui.available_width() >= 440.0;
         ui.horizontal(|ui| {
-            ui.spacing_mut().item_spacing.x = 6.0;
-            let width = ui.available_width() - 28.0 - 74.0 - 12.0;
-            if ui.add_sized([width, 32.0], Button::new("New request")).on_hover_text("Ctrl+N").clicked() {
-                acts.run(|app| app.create("", RequestDefinition::default()));
+            label(ui, "Workspace:");
+            let space = ui.available_width() - if one_line { BUTTONS } else { 0.0 };
+            workspace_menu(ui, &self.workspace, self.settings, space, acts);
+            if one_line {
+                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                    options(ui, acts);
+                    import(ui, acts);
+                    new_request(ui, acts);
+                });
             }
-            if ui.add_sized([74.0, 32.0], Button::new("Import")).clicked() {
-                acts.run(|app| app.overlay = Some(Overlay::import()));
-            }
-            let options = icon_button(ui, Icon::Dots, "Collection options", true, true);
-            Popup::menu(&options).show(|ui| folder_menu(ui, "", acts));
         });
-        Field { name: "Filter requests", hint: "Filter", ..Default::default() }.show(ui, self.filter);
+        if !one_line {
+            ui.horizontal(|ui| {
+                new_request(ui, acts);
+                import(ui, acts);
+                options(ui, acts);
+            });
+        }
+        ui.horizontal(|ui| {
+            label(ui, "Filter:");
+            Field { name: "Filter requests", hint: "Name, URL or folder", ..Default::default() }.show(ui, self.filter);
+        });
+        if self.tree.requests.is_empty() && self.tree.folders.is_empty() && self.tree.problems.is_empty() {
+            return empty(ui, "Send a request", "Paste a URL or a cURL command, or press Ctrl+N.");
+        }
 
         let filter = self.filter.to_lowercase();
         let words: Vec<&str> = filter.split_whitespace().collect();
@@ -123,7 +197,7 @@ impl Sidebar<'_> {
             for request in &self.tree.requests {
                 children.entry(&request.folder).or_default().1.push(request);
             }
-            flatten(&children, "", 0, self.closed, &mut items);
+            flatten(&children, "", 0, &self.settings.closed_folders, &mut items);
         } else {
             let found = self.tree.requests.iter().filter(|r| {
                 let all = format!("{} {} {} {}", r.method, r.name, r.url, r.folder).to_lowercase();
@@ -143,10 +217,7 @@ impl Sidebar<'_> {
             for item in &items[range] {
                 let (folder, over) = match item {
                     Item::Folder(id, depth, open) => (*id, folder_row(ui, id, *depth, *open, acts)),
-                    Item::Request(row, depth) => {
-                        let selected = self.selected == Some(&row.id);
-                        (row.folder.as_str(), request_row(ui, row, *depth, selected, self.busy.contains(&&*row.id), acts))
-                    }
+                    Item::Request(row, depth) => (row.folder.as_str(), request_row(ui, row, *depth, self.busy.contains(&&*row.id), acts)),
                     Item::Problem(id, message) => ("", problem_row(ui, id, message, acts)),
                 };
                 if over {
@@ -186,13 +257,13 @@ struct Row {
     response: eframe::egui::Response,
 }
 
-fn row(ui: &mut Ui, id: &str, name: &str, selected: bool, sense: Sense) -> Row {
+fn row(ui: &mut Ui, id: &str, name: &str, sense: Sense) -> Row {
     let look = look(ui);
     let (_, rect) = ui.allocate_space(vec2(ui.available_width(), ROW));
     let response = ui.interact(rect, ui.scope_id().with(("row", id)), sense);
-    response.widget_info(|| WidgetInfo::selected(Role::Button, true, selected, name));
-    if selected || ui.rect_contains_pointer(rect) {
-        ui.painter().rect_filled(rect, 6.0, if selected { look.bg } else { look.hover });
+    response.widget_info(|| WidgetInfo::labeled(Role::Button, true, name));
+    if ui.rect_contains_pointer(rect) {
+        ui.painter().rect_filled(rect, 6.0, look.hover);
     }
     if response.has_focus() {
         ui.painter().rect_stroke(rect, 6.0, Stroke::new(2.0, look.bill), StrokeKind::Inside);
@@ -210,7 +281,7 @@ fn more(ui: &mut Ui, id: &str, name: &str, rect: Rect) -> eframe::egui::Response
 
 fn folder_row(ui: &mut Ui, id: &str, depth: usize, open: bool, acts: &mut Acts) -> bool {
     let look = look(ui);
-    let Row { rect, response } = row(ui, id, leaf(id), false, Sense::click());
+    let Row { rect, response } = row(ui, id, leaf(id), Sense::click());
     let left = rect.left() + 12.0 + depth as f32 * 14.0;
     arrow(ui, pos2(left + 5.0, rect.center().y), open, look.quiet);
     let place = Rect::from_min_max(pos2(left + 20.0, rect.top()), pos2(rect.right() - 34.0, rect.bottom()));
@@ -230,10 +301,10 @@ fn folder_row(ui: &mut Ui, id: &str, depth: usize, open: bool, acts: &mut Acts) 
     ui.rect_contains_pointer(rect)
 }
 
-fn request_row(ui: &mut Ui, request: &RequestRow, depth: usize, selected: bool, busy: bool, acts: &mut Acts) -> bool {
+fn request_row(ui: &mut Ui, request: &RequestRow, depth: usize, busy: bool, acts: &mut Acts) -> bool {
     let look = look(ui);
     let name = request.label();
-    let Row { rect, response } = row(ui, &request.id, &name, selected, Sense::click_and_drag());
+    let Row { rect, response } = row(ui, &request.id, &name, Sense::click_and_drag());
     let left = rect.left() + 12.0 + depth as f32 * 14.0;
     let method = match request.method.as_str() {
         "DELETE" => "DEL",
@@ -244,7 +315,7 @@ fn request_row(ui: &mut Ui, request: &RequestRow, depth: usize, selected: bool, 
     cut_text(ui, place, method, strong(12.0), look.method(&request.method), Align2::LEFT_CENTER);
     let place = Rect::from_min_max(pos2(left + 50.0, rect.top()), pos2(rect.right() - 34.0, rect.bottom()));
     let words = if busy { format!("{name} …") } else { name.clone() };
-    cut_text(ui, place, &words, if selected { strong(14.0) } else { text(14.0) }, look.ink, Align2::LEFT_CENTER);
+    cut_text(ui, place, &words, text(14.0), look.ink, Align2::LEFT_CENTER);
     let options = more(ui, &request.id, &format!("More for {name}"), rect);
     Popup::menu(&options).show(|ui| request_menu(ui, request, acts));
     response.context_menu(|ui| request_menu(ui, request, acts));
@@ -258,7 +329,7 @@ fn request_row(ui: &mut Ui, request: &RequestRow, depth: usize, selected: bool, 
 
 fn problem_row(ui: &mut Ui, id: &str, message: &str, acts: &mut Acts) -> bool {
     let name = format!("Cannot read {id}");
-    let Row { rect, response } = row(ui, id, &name, false, Sense::click());
+    let Row { rect, response } = row(ui, id, &name, Sense::click());
     cut_text(ui, rect.shrink2(vec2(12.0, 0.0)), &name, text(14.0), look(ui).bill, Align2::LEFT_CENTER);
     if response.on_hover_text(message).clicked() {
         let words = format!("{id}: {message}");
